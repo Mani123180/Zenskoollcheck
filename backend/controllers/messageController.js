@@ -128,6 +128,44 @@ const normalizeId = (idOrUser) => {
 const { memUsers } = require('./userController');
 
 const activeUserPresence = new Map();
+const typingPresence = new Map();
+
+const isUserTypingTo = (senderId, receiverId) => {
+  if (!senderId || !receiverId) return false;
+  const sNorm = normalizeId(senderId);
+  const rNorm = normalizeId(receiverId);
+  const ts = typingPresence.get(`${sNorm}->${rNorm}`);
+  if (!ts) return false;
+  if (Date.now() - ts > 4000) {
+    typingPresence.delete(`${sNorm}->${rNorm}`);
+    return false;
+  }
+  return true;
+};
+
+const setTyping = async (req, res) => {
+  try {
+    const { receiverId, isTyping } = req.body || {};
+    if (!receiverId) {
+      return res.status(400).json({ success: false, message: 'receiverId is required' });
+    }
+    const rawUserId = req.user ? (req.user.userId || req.user.id) : null;
+    const currentUserId = normalizeId(req.user) || normalizeId(rawUserId);
+    const normalizedReceiverId = normalizeId(receiverId);
+    if (currentUserId) {
+      activeUserPresence.set(currentUserId, Date.now());
+      const key = `${currentUserId}->${normalizedReceiverId}`;
+      if (isTyping === false) {
+        typingPresence.delete(key);
+      } else {
+        typingPresence.set(key, Date.now());
+      }
+    }
+    return res.json({ success: true, isTyping: isTyping !== false });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
 
 const isUserOnline = (userId, userName) => {
   if (!userId && !userName) return false;
@@ -257,6 +295,7 @@ const getContacts = async (req, res) => {
         return {
           ...c,
           unreadCount: getUnreadCount(c.id),
+          isTyping: isUserTypingTo(c.id, currentUserId),
           lastMessageText: lastMsg ? lastMsg.text : '',
           lastMessageTime: lastMsg ? lastMsg.timestamp : '',
         };
@@ -320,7 +359,13 @@ const getMessages = async (req, res) => {
         };
       }
       const msgs = await Message.find(query).sort({ createdAt: 1 });
-      if (msgs && msgs.length > 0) return res.json({ success: true, data: msgs });
+      if (msgs && msgs.length > 0) {
+        return res.json({
+          success: true,
+          data: msgs,
+          isContactTyping: (contactId && currentUserId) ? isUserTypingTo(contactId, currentUserId) : false,
+        });
+      }
     }
 
     let filtered = [...memMessages];
@@ -341,7 +386,11 @@ const getMessages = async (req, res) => {
       });
     }
 
-    return res.json({ success: true, data: filtered });
+    return res.json({
+      success: true,
+      data: filtered,
+      isContactTyping: (contactId && currentUserId) ? isUserTypingTo(contactId, currentUserId) : false,
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -361,6 +410,7 @@ const sendMessage = async (req, res) => {
     const normalizedReceiverId = normalizeId(receiverId);
 
     activeUserPresence.set(currentUserId, Date.now());
+    typingPresence.delete(`${currentUserId}->${normalizedReceiverId}`);
 
     const receiverOnline = isUserOnline(normalizedReceiverId);
 
@@ -397,4 +447,4 @@ const sendMessage = async (req, res) => {
   }
 };
 
-module.exports = { getContacts, getMessages, sendMessage, heartbeat, offline, activeUserPresence };
+module.exports = { getContacts, getMessages, sendMessage, heartbeat, offline, setTyping, activeUserPresence };

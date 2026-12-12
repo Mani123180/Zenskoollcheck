@@ -118,6 +118,37 @@ export default function ChatBox() {
   const messageInputRef = useRef(null);
   const isUserAtBottomRef = useRef(true);
   const backendOnlineMapRef = useRef(new Map());
+  const typingTimeoutRef = useRef(null);
+  const lastTypingSentRef = useRef(0);
+
+  const broadcastTyping = (receiverId, typingState) => {
+    if (!receiverId) return;
+    const myNormId = normalizeUserId(user);
+    const recNormId = normalizeUserId(receiverId);
+    try {
+      const store = JSON.parse(localStorage.getItem('ssv_chat_typing_store') || '{}');
+      const key = `${myNormId}->${recNormId}`;
+      if (typingState) {
+        store[key] = Date.now();
+      } else {
+        delete store[key];
+      }
+      localStorage.setItem('ssv_chat_typing_store', JSON.stringify(store));
+    } catch (e) {}
+    api.sendTypingStatus(recNormId, typingState);
+  };
+
+  const isLocalTypingFrom = (senderId) => {
+    try {
+      const myNormId = normalizeUserId(user);
+      const sNorm = normalizeUserId(senderId);
+      const store = JSON.parse(localStorage.getItem('ssv_chat_typing_store') || '{}');
+      const ts = store[`${sNorm}->${myNormId}`];
+      return Boolean(ts && Date.now() - ts < 4000);
+    } catch (e) {
+      return false;
+    }
+  };
 
   // Helper to determine if a person is ACTUALLY online across any portal
   const checkUserIsOnline = (person) => {
@@ -472,12 +503,15 @@ export default function ChatBox() {
 
       // 2. Fetch from backend API
       let remoteThread = [];
+      let remoteIsTyping = false;
       try {
         const res = await api.getMessages(contactId);
         if (res && res.success && Array.isArray(res.data)) {
           remoteThread = res.data;
+          remoteIsTyping = Boolean(res.isContactTyping);
         }
       } catch (e) {}
+      setIsTyping(remoteIsTyping || isLocalTypingFrom(contactId));
 
       // 3. Live Delivery Sync: If receiver is currently online, mark undelivered sent messages as delivered!
       const receiverIsOnline = checkUserIsOnline(activeContact);
@@ -588,7 +622,7 @@ export default function ChatBox() {
   useEffect(() => {
     const contactInterval = setInterval(() => {
       loadContacts();
-    }, 3000);
+    }, 2000);
     return () => clearInterval(contactInterval);
   }, []);
 
@@ -596,7 +630,7 @@ export default function ChatBox() {
     if (!activeContact?.id) return;
     const interval = setInterval(() => {
       loadMessages(activeContact.id);
-    }, 2000);
+    }, 1000);
     return () => clearInterval(interval);
   }, [activeContact?.id]);
 
@@ -606,6 +640,9 @@ export default function ChatBox() {
 
     const textToSend = inputText.trim();
     setInputText('');
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    lastTypingSentRef.current = 0;
+    broadcastTyping(activeContact.id, false);
 
     const currentUserId = normalizeUserId(user);
     const currentUserName = user?.name || (user?.username === 'superadmin' ? 'Super Administrator' : 'Portal User');
@@ -991,7 +1028,7 @@ export default function ChatBox() {
                             display: 'inline-block',
                           }}
                         />
-                        {isOnline ? 'Online' : 'Offline'}
+                        {c.isTyping || isLocalTypingFrom(c.id) ? 'typing...' : isOnline ? 'Online' : 'Offline'}
                       </span>
                     </div>
 
@@ -1080,7 +1117,12 @@ export default function ChatBox() {
                       <div style={{ fontSize: '0.74rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '1px' }}>
                         <span>{activeContact.subtext || activeContact.schoolName || 'Campus Contact'}</span>
                         <span>•</span>
-                        {activeIsOnline ? (
+                        {isTyping ? (
+                          <span style={{ color: '#16a34a', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                            <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#22c55e', display: 'inline-block', boxShadow: '0 0 5px #22c55e' }}></span>
+                            typing...
+                          </span>
+                        ) : activeIsOnline ? (
                           <span style={{ color: '#16a34a', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#22c55e', display: 'inline-block', boxShadow: '0 0 5px #22c55e' }}></span>
                             Online
@@ -1205,7 +1247,27 @@ export default function ChatBox() {
                 className="form-control"
                 placeholder={`Type a message to ${activeContact.name}...`}
                 value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setInputText(val);
+                  if (!activeContact?.id) return;
+                  if (val.trim()) {
+                    const now = Date.now();
+                    if (now - lastTypingSentRef.current > 1200) {
+                      lastTypingSentRef.current = now;
+                      broadcastTyping(activeContact.id, true);
+                    }
+                    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+                    typingTimeoutRef.current = setTimeout(() => {
+                      lastTypingSentRef.current = 0;
+                      broadcastTyping(activeContact.id, false);
+                    }, 2500);
+                  } else {
+                    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+                    lastTypingSentRef.current = 0;
+                    broadcastTyping(activeContact.id, false);
+                  }
+                }}
                 style={{ margin: 0, padding: '10px 14px', fontSize: '0.9rem', borderRadius: '8px' }}
               />
               <button
@@ -1484,7 +1546,7 @@ export default function ChatBox() {
                                   color: isOnline ? '#16a34a' : '#94a3b8',
                                 }}
                               >
-                                {isOnline ? 'Online' : 'Offline'}
+                                {c.isTyping || isLocalTypingFrom(c.id) ? 'typing...' : isOnline ? 'Online' : 'Offline'}
                               </span>
                             </div>
                             <div style={{ fontSize: '0.74rem', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}>

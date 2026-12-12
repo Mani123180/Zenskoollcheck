@@ -249,6 +249,19 @@ export const api = {
     }
   },
 
+  sendTypingStatus: async (receiverId, isTyping = true) => {
+    try {
+      const res = await fetch(`${API_BASE}/messages/typing`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ receiverId, isTyping }),
+      });
+      return handleResponse(res);
+    } catch (e) {
+      return { success: false };
+    }
+  },
+
   getContacts: async () => {
     const res = await fetch(`${API_BASE}/messages/contacts`, { headers: getAuthHeaders() });
     return handleResponse(res);
