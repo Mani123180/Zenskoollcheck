@@ -3,6 +3,7 @@ import {
  getPortalData,
  savePortalData,
  syncBillToPortalFeeRecords,
+ syncStudentsToFeeRecords,
  getStaffDailyAttendance,
  getStaffLeaveOnDate,
  toggleStaffLeaveOnDate,
@@ -502,7 +503,7 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  roll: ns.roll,
  name: ns.name,
  class: ns.class || 'Grade 10-A',
- schoolId: 'SCHOOL002',
+ schoolId: user?.schoolId || editingClass?.schoolId || 'SCHOOL002',
  attendance: ns.attendance || '100%',
  performance: ns.performance || 'Good',
  marks: [
@@ -519,7 +520,8 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  });
 
  savePortalData(current);
- setData(current);
+ syncStudentsToFeeRecords();
+ setData(getPortalData());
  setIsBulkStudentOpen(false);
  setBulkCsvText('');
  setBulkStudentPreview([]);
@@ -647,7 +649,7 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  address: 'Staff Quarters, Campus Enclave',
  bloodGroup: nt.bloodGroup || 'O+',
  qualification: nt.qualification || 'M.Sc., B.Ed',
- schoolId: 'SCHOOL002',
+ schoolId: user?.schoolId || editingClass?.schoolId || 'SCHOOL002',
  status: 'Active',
  });
  current.users.push({
@@ -659,7 +661,7 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  username: nt.id.toLowerCase(),
  status: 'Active',
  createdDate: new Date().toISOString().split('T')[0],
- schoolId: 'SCHOOL002'
+ schoolId: user?.schoolId || editingClass?.schoolId || 'SCHOOL002'
  });
  existingIds.add(nt.id);
  addedCount++;
@@ -667,7 +669,8 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  });
 
  savePortalData(current);
- setData(current);
+ syncStudentsToFeeRecords();
+ setData(getPortalData());
  setIsBulkTeacherOpen(false);
  setBulkTeacherCsv('');
  setBulkTeacherPreview([]);
@@ -1281,6 +1284,27 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  schoolId: currentSchoolId || 'SCHOOL002'
  });
  }
+
+
+
+ if (teacherForm.class) {
+   if (!current.classes) current.classes = [];
+   const clsIdx = current.classes.findIndex(
+     (c) => (c.name || '').trim().toLowerCase() === teacherForm.class.trim().toLowerCase()
+   );
+   if (clsIdx > -1) {
+     current.classes[clsIdx].teacher = teacherForm.name;
+   } else {
+     current.classes.push({
+       name: teacherForm.class,
+       teacher: teacherForm.name,
+       room: `Room ${teacherForm.class.replace(/[^0-9A-Za-z]/g, '')}`,
+       strength: 38,
+       schoolId: currentSchoolId || 'SCHOOL002'
+     });
+   }
+ }
+
  savePortalData(current);
  refreshData();
 
@@ -1432,6 +1456,25 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
    schoolId: currentSchoolId || 'SCHOOL002'
  });
  }
+
+ if (teacherForm.class) {
+   if (!current.classes) current.classes = [];
+   const clsIdx = current.classes.findIndex(
+     (c) => (c.name || '').trim().toLowerCase() === teacherForm.class.trim().toLowerCase()
+   );
+   if (clsIdx > -1) {
+     current.classes[clsIdx].teacher = teacherForm.name;
+   } else {
+     current.classes.push({
+       name: teacherForm.class,
+       teacher: teacherForm.name,
+       room: `Room ${teacherForm.class.replace(/[^0-9A-Za-z]/g, '')}`,
+       strength: 38,
+       schoolId: currentSchoolId || 'SCHOOL002'
+     });
+   }
+ }
+
  savePortalData(current);
  refreshData();
 
@@ -1815,6 +1858,7 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
         console.warn('api bill sync notice:', errApi);
       }
 
+      syncStudentsToFeeRecords();
       savePortalData(current);
       refreshData();
 
@@ -1962,7 +2006,7 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  teacher: classForm.teacher,
  room: classForm.room,
  strength: parseInt(classForm.strength) || 38,
- schoolId: 'SCHOOL002'
+ schoolId: user?.schoolId || editingClass?.schoolId || 'SCHOOL002'
  });
  }
 
@@ -2042,7 +2086,7 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  period: slotPeriod,
  subject: assignWorkForm.subject,
  teacherName: assignWorkForm.teacherName,
- schoolId: 'SCHOOL002'
+ schoolId: user?.schoolId || editingClass?.schoolId || 'SCHOOL002'
  });
 
  savePortalData(current);
@@ -2122,9 +2166,30 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  teacher: subjectForm.teacher,
  periodsPerWeek: Number(subjectForm.periodsPerWeek) || 5,
  room: subjectForm.room,
- schoolId: 'SCHOOL002'
+ schoolId: user?.schoolId || editingClass?.schoolId || 'SCHOOL002'
  });
  }
+
+
+
+ if (teacherForm.class) {
+   if (!current.classes) current.classes = [];
+   const clsIdx = current.classes.findIndex(
+     (c) => (c.name || '').trim().toLowerCase() === teacherForm.class.trim().toLowerCase()
+   );
+   if (clsIdx > -1) {
+     current.classes[clsIdx].teacher = teacherForm.name;
+   } else {
+     current.classes.push({
+       name: teacherForm.class,
+       teacher: teacherForm.name,
+       room: `Room ${teacherForm.class.replace(/[^0-9A-Za-z]/g, '')}`,
+       strength: 38,
+       schoolId: currentSchoolId || 'SCHOOL002'
+     });
+   }
+ }
+
  savePortalData(current);
  refreshData();
  setIsSubjectModalOpen(false);
@@ -2225,7 +2290,7 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  image: finalImage,
  author: announcementForm.author || 'School Administration',
  priority: announcementForm.priority || 'Normal',
- schoolId: 'SCHOOL002'
+ schoolId: user?.schoolId || editingClass?.schoolId || 'SCHOOL002'
  });
 
  savePortalData(current);
@@ -2256,11 +2321,10 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  { period: 5, time: '02:45 - 03:45' }
  ];
 
- const selectedClassObj =
- data.classes.find((c) => c.name === selectedClass) ||
- data.classes[0] || { name: 'Grade 10-A', teacher: 'Mrs. Priya Krishnan', room: 'A-102', strength: 38 };
-
  const normalizeClassName = (name) => (name || '').trim().toLowerCase();
+ const selectedClassObj =
+   data.classes.find((c) => normalizeClassName(c.name) === normalizeClassName(selectedClass)) ||
+   data.classes[0] || { name: 'Grade 10-A', teacher: 'Mrs. Priya Krishnan', room: 'A-102', strength: 38 };
  const classSlots = (data.classTimetables || []).filter((t) => normalizeClassName(t.className) === normalizeClassName(selectedClassObj.name));
 
  return (
@@ -2298,9 +2362,9 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  { id: 'SRV-08', name: 'Sports & Fitness', icon: '', category: 'Athletics', status: 'Active', cost: '0/yr', description: 'Football, basketball, athletics coaching, yoga and physical agility.', visibleRoles: ['schooladmin', 'principal', 'teacher', 'student', 'parent'] },
  ]).map((s) => ({ ...s, cost: '0/yr' }));
  const assignments = currentStore.schoolServiceAssignments || [
- { id: 'SSA-01', serviceId: 'SRV-01', serviceName: 'Coding for Kids', schoolId: 'SCHOOL002', schoolName: 'Sri Sankara Vidhyasala Girls High School', status: 'Active', assignedDate: '2026-01-15' },
- { id: 'SSA-02', serviceId: 'SRV-02', serviceName: 'Chess Academy', schoolId: 'SCHOOL002', schoolName: 'Sri Sankara Vidhyasala Girls High School', status: 'Active', assignedDate: '2026-01-20' },
- { id: 'SSA-03', serviceId: 'SRV-03', serviceName: 'Robotics', schoolId: 'SCHOOL002', schoolName: 'Sri Sankara Vidhyasala Girls High School', status: 'Active', assignedDate: '2026-02-01' },
+ { id: 'SSA-01', serviceId: 'SRV-01', serviceName: 'Coding for Kids', schoolId: user?.schoolId || editingClass?.schoolId || 'SCHOOL002', schoolName: 'Sri Sankara Vidhyasala Girls High School', status: 'Active', assignedDate: '2026-01-15' },
+ { id: 'SSA-02', serviceId: 'SRV-02', serviceName: 'Chess Academy', schoolId: user?.schoolId || editingClass?.schoolId || 'SCHOOL002', schoolName: 'Sri Sankara Vidhyasala Girls High School', status: 'Active', assignedDate: '2026-01-20' },
+ { id: 'SSA-03', serviceId: 'SRV-03', serviceName: 'Robotics', schoolId: user?.schoolId || editingClass?.schoolId || 'SCHOOL002', schoolName: 'Sri Sankara Vidhyasala Girls High School', status: 'Active', assignedDate: '2026-02-01' },
  ];
 
   const sId = user?.schoolId || 'SCHOOL002';
@@ -8197,7 +8261,11 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
                 value={teacherForm.class}
                 onChange={(e) => setTeacherForm({ ...teacherForm, class: e.target.value })}
               >
-                {['Grade 10-A', 'Grade 10-B', 'Grade 9-A', 'Grade 9-B', 'Grade 8-A', 'Grade 8-B', 'Grade 7-A', 'Grade 6-A'].map((cName) => {
+                {(() => {
+                  const classList = (data.classes && data.classes.length > 0)
+                    ? data.classes.map((c) => c.name)
+                    : ['Grade 10-A', 'Grade 10-B', 'Grade 11-A', 'Grade 11-B', 'Grade 12-A', 'Grade 12-B', 'Grade 9-A', 'Grade 9-B', 'Grade 8-A', 'Grade 8-B', 'Grade 7-A', 'Grade 6-A'];
+                  return classList.map((cName) => {
                   const existingCls = (data.classes || []).find((c) => c.name === cName);
                   const isCurrentTeacher = editingTeacher && existingCls && existingCls.teacher === editingTeacher.name;
                   const hasOtherTeacher = existingCls && existingCls.teacher && (!editingTeacher || existingCls.teacher !== editingTeacher.name);
@@ -8209,7 +8277,8 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
                       {cName} • {tag}
                     </option>
                   );
-                })}
+                });
+                })()}
               </select>
             </div>
 
@@ -8818,7 +8887,7 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
                   <option value="">-- Choose Assigned Teacher --</option>
                   {(data.teachers || []).map((t) => (
                     <option key={t.id || t.name} value={t.name}>
-                      {t.name}
+                      {t.name} • {t.subject || 'Faculty'} (Class Teacher: {t.class || 'None'})
                     </option>
                   ))}
                 </select>
@@ -10693,7 +10762,7 @@ export default function SchoolAdminView({ activeTab, setActiveTab, user }) {
  const facultyPool = [
  { name: 'Mrs. Priya Krishnan', dept: 'Mathematics', cls: 'Grade 10-A', punch: '08:15 AM', periods: '5 Periods', phone: '+91 98401 23451' },
  { name: 'Dr. Anandhi Rajan', dept: 'Physics', cls: 'Grade 11-A', punch: '08:20 AM', periods: '4 Periods + Lab', phone: '+91 98401 23452' },
- { name: 'Mr. Anand Narayanan', dept: 'Physics', cls: 'Grade 12-A', punch: '08:12 AM', periods: '5 Periods', phone: '+91 98401 23453' },
+ { name: 'Mr. Vijay Ananth', dept: 'Computer Science', cls: 'Grade 12-A', punch: '08:12 AM', periods: '5 Periods', phone: '+91 98401 23455' },
  { name: 'Mrs. Selvi Murugan', dept: 'Chemistry', cls: 'Grade 9-A', punch: '—', periods: 'Substituted by Dr. Rajan', phone: '+91 98401 23455' },
  { name: 'Mr. Ramanathan K.', dept: 'Computer Science', cls: 'Grade 10-B', punch: '08:25 AM', periods: '4 Lab Sessions', phone: '+91 98401 23457' },
  { name: 'Mrs. Jayanthi S.', dept: 'English', cls: 'Grade 11-B', punch: '08:18 AM', periods: '5 Periods', phone: '+91 98401 23458' },

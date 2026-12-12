@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import {
   getPortalData,
   savePortalData,
   syncBillToPortalFeeRecords,
+  syncStudentsToFeeRecords,
   getStaffDailyAttendance,
   getStaffLeaveOnDate,
   toggleStaffLeaveOnDate
@@ -19,6 +20,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
   const [filterCategory, setFilterCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [teacherSelectedClass, setTeacherSelectedClass] = useState(user?.class || 'Grade 10-A');
+  const [teacherAttendanceDate, setTeacherAttendanceDate] = useState(() => new Date().toISOString().split('T')[0]);
 
   
   const [feeClassFilter, setFeeClassFilter] = useState('All');
@@ -64,6 +66,24 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
     fileType: 'PDF'
   });
   const studyMaterialFileInputRef = useRef(null);
+  const [studentMaterialSubjectFilter, setStudentMaterialSubjectFilter] = useState('All');
+  const [studentMaterialSearchQuery, setStudentMaterialSearchQuery] = useState('');
+  
+  // Student homework submission & teacher review state
+  const [submissionForm, setSubmissionForm] = useState({
+    assignmentId: '',
+    fileName: '',
+    fileSize: '1.2 MB',
+    fileType: 'PDF',
+    notes: ''
+  });
+  const [homeworkFilterStatus, setHomeworkFilterStatus] = useState('All'); // 'All' | 'Pending' | 'Submitted'
+  const [teacherHomeworkTab, setTeacherHomeworkTab] = useState('published'); // 'published' | 'submissions'
+  const [reviewSubmissionModal, setReviewSubmissionModal] = useState(null);
+  const [reviewGradeInput, setReviewGradeInput] = useState('Grade A+ (95%)');
+  const [reviewRemarksInput, setReviewRemarksInput] = useState('Well researched and thoroughly explained.');
+  const submissionFileInputRef = useRef(null);
+
   const [isAnnouncementOpen, setIsAnnouncementOpen] = useState(false);
   const [announcementForm, setAnnouncementForm] = useState({
     title: '',
@@ -90,7 +110,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
     return cur.staffLeaves || [
       { id: 'LV-101', teacher: 'Mrs. Selvi Murugan', subject: 'Chemistry', dates: '2026-10-24 to 2026-10-25', reason: 'Family Function in Madurai', status: 'Pending', type: 'Casual Leave' },
       { id: 'LV-102', teacher: 'Dr. Anandhi Rajan', subject: 'Physics', dates: '2026-10-28', reason: 'Medical Appointment', status: 'Pending', type: 'Medical Leave' },
-      { id: 'LV-100', teacher: 'Mr. Anand Narayanan', subject: 'Physics', dates: '2026-10-15', reason: 'Educational Conference', status: 'Approved', type: 'Duty Leave' },
+      { id: 'LV-100', teacher: 'Mr. Vijay Ananth', subject: 'Computer Science', dates: '2026-10-15', reason: 'Educational Conference', status: 'Approved', type: 'Duty Leave' },
       { id: 'LV-103', teacher: 'Mrs. Priya Krishnan', subject: 'Mathematics', dates: '2026-10-20 to 2026-10-21', reason: 'Attending University Valuation Board', status: 'Approved', type: 'Duty Leave' },
     ];
   });
@@ -126,6 +146,69 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
   const [isExamModalOpen, setIsExamModalOpen] = useState(false);
   const [examGradeFilter, setExamGradeFilter] = useState('All');
   const [editingExamId, setEditingExamId] = useState(null);
+  const [editingExamSeriesKey, setEditingExamSeriesKey] = useState(null);
+
+  // Timetable State: Separate Teacher (Personal & Class) & Principal Assignment
+  const [teacherTimetableMode, setTeacherTimetableMode] = useState('personal'); // 'personal' | 'classroom'
+  const [teacherTimetableClass, setTeacherTimetableClass] = useState('');
+  const [principalTimetableClass, setPrincipalTimetableClass] = useState('Grade 10-A');
+  const [principalTimetableViewMode, setPrincipalTimetableViewMode] = useState('by-class'); // 'by-class' | 'by-teacher'
+  const [principalSelectedTeacher, setPrincipalSelectedTeacher] = useState('');
+  const [assignSlotModal, setAssignSlotModal] = useState(null);
+
+  // Teacher dashboard: Add student modal & fee allocation state
+  const [isTeacherAddStudentOpen, setIsTeacherAddStudentOpen] = useState(false);
+  const [teacherStudentForm, setTeacherStudentForm] = useState({
+    name: '',
+    roll: '',
+    assignedClass: '',
+    gender: 'Female',
+    dob: '2010-05-15',
+    bloodGroup: 'B+',
+    parentName: '',
+    parentPhone: '+91 98401 23456',
+    parentEmail: '',
+    totalFees: '28000',
+    paidAmount: '0',
+    dueDate: new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0],
+    feeRemarks: 'Annual Tuition & Term Fees'
+  });
+
+  // Dynamic school classes list: Automatically reflects any class added by School Admin
+  const schoolClasses = useMemo(() => {
+    const userSch = user?.schoolId;
+    const classesMap = new Map();
+
+    (data.classes || []).forEach((c) => {
+      if (!userSch || !c.schoolId || c.schoolId === userSch) {
+        const cName = (c.name || '').trim();
+        if (cName) classesMap.set(cName.toLowerCase(), cName);
+      }
+    });
+
+    (data.students || []).forEach((s) => {
+      if (!userSch || !s.schoolId || s.schoolId === userSch) {
+        const cName = (s.class || '').trim();
+        if (cName && !classesMap.has(cName.toLowerCase())) classesMap.set(cName.toLowerCase(), cName);
+      }
+    });
+
+    (data.exams || []).forEach((x) => {
+      const cName = (x.grade || '').trim();
+      if (cName && cName !== 'All Grades' && !classesMap.has(cName.toLowerCase())) {
+        classesMap.set(cName.toLowerCase(), cName);
+      }
+    });
+
+    if (classesMap.size === 0) {
+      ['Grade 10-A', 'Grade 10-B', 'Grade 11-A', 'Grade 11-B', 'Grade 12-A', 'Grade 9-A', 'Grade 8-A'].forEach((c) => {
+        classesMap.set(c.toLowerCase(), c);
+      });
+    }
+
+    return Array.from(classesMap.values());
+  }, [data.classes, data.students, data.exams, user?.schoolId]);
+
   const defaultExamSubjects = [
     { subject: 'Tamil', date: new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0], time: '09:30 AM - 12:30 PM', room: 'Hall A-1', maxMarks: 100, passMarks: 35 },
     { subject: 'English', date: new Date(Date.now() + 6 * 86400000).toISOString().split('T')[0], time: '09:30 AM - 12:30 PM', room: 'Hall A-1', maxMarks: 100, passMarks: 35 },
@@ -142,6 +225,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
   });
 
   useEffect(() => {
+    syncStudentsToFeeRecords();
     const cur = getPortalData();
     setData(cur);
     if (cur.staffLeaves) {
@@ -150,6 +234,19 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
     if (cur.feeRecords && cur.feeRecords.length > 0) {
       setFeeRecords(cur.feeRecords);
     }
+
+    try {
+      if (api && typeof api.getStudentBills === 'function') {
+        api.getStudentBills().then((bills) => {
+          if (Array.isArray(bills) && bills.length > 0) {
+            bills.forEach(b => syncBillToPortalFeeRecords(b));
+            const fresh = getPortalData();
+            setData(fresh);
+            if (fresh.feeRecords) setFeeRecords(fresh.feeRecords);
+          }
+        }).catch(() => {});
+      }
+    } catch (e) {}
 
     const handleDataUpdate = (e) => {
       const freshData = (e && e.detail) ? e.detail : getPortalData();
@@ -253,6 +350,18 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
     const a = clsNameA.toString().toLowerCase().replace(/^grade\s*/i, '').replace(/[^a-z0-9]/g, '');
     const b = clsNameB.toString().toLowerCase().replace(/^grade\s*/i, '').replace(/[^a-z0-9]/g, '');
     return a === b;
+  };
+
+  const getStudentAttendanceStatus = (records, roll) => {
+    if (!records || !roll) return undefined;
+    if (records[roll] !== undefined) return records[roll];
+    const target = roll.toString().trim().toLowerCase();
+    for (const key of Object.keys(records)) {
+      if (key.trim().toLowerCase() === target) {
+        return records[key];
+      }
+    }
+    return undefined;
   };
 
   const isStaffMatch = (nameA, nameB) => {
@@ -396,6 +505,205 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
     }
   }, [role, user?.name, user?.class, activeTeacherRecord?.name, activeTeacherRecord?.class, data.classes]);
 
+  useEffect(() => {
+    if (role === 'teacher' && activeTab === 'attendance-management') {
+      const logs = (data && data.attendanceLogs) ? data.attendanceLogs : (getPortalData()?.attendanceLogs || []);
+      const existing = logs.find(
+        (l) => l.date === teacherAttendanceDate && isClassMatch(l.className, currentTeacherClass)
+      );
+      if (existing && existing.records) {
+        setRollCall(existing.records);
+      } else {
+        const initial = {};
+        (data.students || []).filter((s) => isClassMatch(s.class, currentTeacherClass)).forEach((s) => {
+          initial[s.roll] = 'present';
+        });
+        setRollCall(initial);
+      }
+    }
+  }, [role, activeTab, teacherAttendanceDate, currentTeacherClass, data]);
+
+  const handleOpenTeacherAddStudent = () => {
+    const pData = getPortalData() || {};
+    const stCount = (pData.students || []).length;
+    const nextRoll = `S${stCount + 101}`;
+    setTeacherStudentForm({
+      name: '',
+      roll: nextRoll,
+      assignedClass: currentTeacherClass || (schoolClasses[0] || 'Grade 10-A'),
+      gender: 'Female',
+      dob: '2010-05-15',
+      bloodGroup: 'B+',
+      parentName: '',
+      parentPhone: '+91 98401 23456',
+      parentEmail: '',
+      totalFees: '28000',
+      paidAmount: '0',
+      dueDate: new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0],
+      feeRemarks: 'Annual Tuition & Term Fees'
+    });
+    setIsTeacherAddStudentOpen(true);
+  };
+
+  const handleSaveTeacherStudent = (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const studentName = (teacherStudentForm.name || '').trim();
+    if (!studentName) {
+      alert('Please enter the student full name.');
+      return;
+    }
+
+    const rollNo = (teacherStudentForm.roll || '').trim().toUpperCase() || `S${Date.now().toString().slice(-4)}`;
+    const targetClass = teacherStudentForm.assignedClass || currentTeacherClass || 'Grade 10-A';
+    const totalNum = parseInt(String(teacherStudentForm.totalFees || '28000').replace(/[^0-9]/g, ''), 10) || 28000;
+    const paidNum = parseInt(String(teacherStudentForm.paidAmount || '0').replace(/[^0-9]/g, ''), 10) || 0;
+    const dueNum = Math.max(0, totalNum - paidNum);
+    const feeStatus = dueNum === 0 ? 'PAID' : (paidNum > 0 ? 'PARTIAL' : 'OVERDUE');
+
+    const current = getPortalData() || {};
+    if (!Array.isArray(current.students)) current.students = [];
+    if (!Array.isArray(current.feeRecords)) current.feeRecords = [];
+    if (!Array.isArray(current.parents)) current.parents = [];
+    if (!Array.isArray(current.users)) current.users = [];
+
+    const studentUsername = studentName.toLowerCase().replace(/[^a-z0-9]/g, '') || `student${rollNo.toLowerCase()}`;
+    const studentEmail = `${studentUsername}@ssvschool.com`;
+    const parentName = teacherStudentForm.parentName.trim() || `${studentName} Guardian`;
+    const parentPhone = teacherStudentForm.parentPhone.trim() || '+91 98401 23456';
+    const parentEmail = teacherStudentForm.parentEmail.trim() || `${studentUsername}.parent@gmail.com`;
+
+    // 1. Build Student Record
+    const newStudent = {
+      roll: rollNo,
+      regNo: `REG-${rollNo}`,
+      name: studentName,
+      class: targetClass,
+      gender: teacherStudentForm.gender || 'Female',
+      dob: teacherStudentForm.dob || '2010-05-15',
+      bloodGroup: teacherStudentForm.bloodGroup || 'B+',
+      parentName: parentName,
+      parentPhone: parentPhone,
+      parentEmail: parentEmail,
+      studentEmail: studentEmail,
+      password: 'student123',
+      admissionDate: new Date().toISOString().split('T')[0],
+      status: 'Active',
+      schoolId: user?.schoolId || 'SCHOOL002',
+      attendance: '100%',
+      performance: 'Outstanding',
+      totalFees: totalNum,
+      paidAmount: paidNum,
+      feeItems: [
+        { name: 'Tuition Fee', amount: Math.round(totalNum * 0.7), netAmount: Math.round(totalNum * 0.7) },
+        { name: 'Term & Examination Fee', amount: Math.round(totalNum * 0.15), netAmount: Math.round(totalNum * 0.15) },
+        { name: 'Computer & Science Lab Fee', amount: Math.round(totalNum * 0.1), netAmount: Math.round(totalNum * 0.1) },
+        { name: 'Sports & Activity Fee', amount: Math.round(totalNum * 0.05), netAmount: Math.round(totalNum * 0.05) }
+      ],
+      marks: [
+        { subject: 'Tamil', max: 100, scored: 85, grade: 'A' },
+        { subject: 'English', max: 100, scored: 85, grade: 'A' },
+        { subject: 'Mathematics', max: 100, scored: 85, grade: 'A' },
+        { subject: 'Science', max: 100, scored: 85, grade: 'A' },
+        { subject: 'Social Science', max: 100, scored: 85, grade: 'A' }
+      ]
+    };
+
+    const sIdx = current.students.findIndex((s) => s.roll === rollNo);
+    if (sIdx > -1) {
+      current.students[sIdx] = { ...current.students[sIdx], ...newStudent };
+    } else {
+      current.students.push(newStudent);
+    }
+
+    // 2. Student & Parent Login Credentials in current.users
+    const stuUserIdx = current.users.findIndex(
+      (u) => u.roll === rollNo || (u.role === 'STUDENT' && u.username === studentUsername)
+    );
+    const stuUserObj = {
+      id: `USR${Date.now().toString().slice(-4)}`,
+      name: studentName,
+      role: 'STUDENT',
+      roll: rollNo,
+      studentRoll: rollNo,
+      class: targetClass,
+      phone: parentPhone,
+      email: studentEmail,
+      username: studentUsername,
+      password: 'student123',
+      status: 'Active',
+      createdDate: new Date().toISOString().split('T')[0],
+      schoolId: user?.schoolId || 'SCHOOL002'
+    };
+    if (stuUserIdx > -1) {
+      current.users[stuUserIdx] = { ...current.users[stuUserIdx], ...stuUserObj };
+    } else {
+      current.users.push(stuUserObj);
+    }
+
+    const pIdx = current.parents.findIndex((p) => p.studentRoll === rollNo);
+    const parentObj = {
+      id: `PAR${Date.now().toString().slice(-4)}`,
+      name: parentName,
+      relationship: 'Parent / Guardian',
+      phone: parentPhone,
+      email: parentEmail,
+      password: 'parent123',
+      studentName: studentName,
+      studentRoll: rollNo,
+      schoolId: user?.schoolId || 'SCHOOL002'
+    };
+    if (pIdx > -1) {
+      current.parents[pIdx] = { ...current.parents[pIdx], ...parentObj };
+    } else {
+      current.parents.push(parentObj);
+    }
+
+    // 3. Create or Update Fee Record in current.feeRecords
+    const feeRecordMapped = {
+      id: `FEE-${rollNo}`,
+      roll: rollNo,
+      studentId: rollNo,
+      name: studentName,
+      studentName: studentName,
+      class: targetClass,
+      parent: parentName,
+      phone: parentPhone,
+      totalFee: `₹${totalNum.toLocaleString('en-IN')}`,
+      totalFees: totalNum,
+      paid: `₹${paidNum.toLocaleString('en-IN')}`,
+      paidAmount: paidNum,
+      due: `₹${dueNum.toLocaleString('en-IN')}`,
+      pendingAmount: dueNum,
+      status: feeStatus,
+      invoiceNumber: `INV-2026-${rollNo}`,
+      dueDate: teacherStudentForm.dueDate || new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0],
+      billingMonth: new Date().toLocaleString('en-US', { month: 'long' }),
+      billingDate: new Date().toISOString().split('T')[0],
+      schoolId: user?.schoolId || 'SCHOOL002',
+      feeItems: newStudent.feeItems
+    };
+
+    const fIdx = current.feeRecords.findIndex((r) => r.roll === rollNo || r.studentId === rollNo);
+    if (fIdx > -1) {
+      current.feeRecords[fIdx] = { ...current.feeRecords[fIdx], ...feeRecordMapped };
+    } else {
+      current.feeRecords.unshift(feeRecordMapped);
+    }
+
+    savePortalData(current);
+    setData({ ...current });
+    setFeeRecords([...current.feeRecords]);
+    window.dispatchEvent(new CustomEvent('fee_records_updated', { detail: { feeRecords: current.feeRecords } }));
+
+    setIsTeacherAddStudentOpen(false);
+    setTeacherSelectedClass(targetClass);
+
+    setFeedback({
+      title: 'Student Enrolled & Fee Record Created ✓',
+      body: `${studentName} has been assigned to ${targetClass} with Roll No ${rollNo}.\nAllocated Fee: ₹${totalNum.toLocaleString('en-IN')} (${feeStatus}). Synced in real-time across Fee Collection & Dues and Class Roster.`
+    });
+  };
+
 
   
   const getTabTitle = () => {
@@ -430,6 +738,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
       'child-information': 'Child Information',
       'attendance-tracking': 'Attendance Tracking',
       'staff-leave-approvals': 'Faculty & Staff Leave Approvals',
+      'academic-timetable': 'Faculty & Classroom Timetables',
       'leave-request': 'Faculty Leave Request & Status Portal',
       'transport-tracking': 'School Bus Live GPS Tracking',
       'exam-results': 'Exam Results & Academic Report Card',
@@ -546,6 +855,86 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
     });
   };
 
+  const handleStudentSubmitAssignment = (e) => {
+    e.preventDefault();
+    const current = getPortalData();
+    if (!current.assignmentSubmissions) current.assignmentSubmissions = [];
+
+    const studentRoll = currentStudentRoll;
+    const currentStudent = activeStudentRecord || (data.students || []).find((s) => s.roll === studentRoll || (s.roll && s.roll.toLowerCase() === String(studentRoll).toLowerCase()));
+    const studentClass = currentStudent?.class || user?.class || 'Grade 10-A';
+    const targetHw = (data.assignments || []).find((h) => h.id === submissionForm.assignmentId || h.title === submissionForm.assignmentId) || (data.assignments || [])[0];
+
+    const newSub = {
+      id: `SUB-${Date.now().toString().slice(-4)}`,
+      assignmentId: targetHw ? targetHw.id : (submissionForm.assignmentId || 'HW01'),
+      assignmentTitle: targetHw ? targetHw.title : 'General Assignment',
+      subject: targetHw ? targetHw.subject : 'General',
+      studentRoll: studentRoll,
+      studentName: currentStudent?.name || user?.name || 'Student',
+      studentClass: studentClass,
+      submittedDate: new Date().toISOString().split('T')[0],
+      submittedAt: new Date().toISOString(),
+      fileName: submissionForm.fileName || `${(targetHw?.title || 'Assignment').replace(/\s+/g, '_')}_Solution.pdf`,
+      fileSize: submissionForm.fileSize || '1.8 MB',
+      fileType: submissionForm.fileType || 'PDF',
+      studentNotes: submissionForm.notes || 'Solution doc uploaded for grading.',
+      status: 'Submitted',
+      grade: 'Pending Evaluation',
+      teacherRemarks: ''
+    };
+
+    current.assignmentSubmissions = current.assignmentSubmissions.filter(
+      (s) => !(s.assignmentId === newSub.assignmentId && (s.studentRoll === studentRoll || (s.studentRoll && s.studentRoll.toLowerCase() === studentRoll.toLowerCase())))
+    );
+    current.assignmentSubmissions.unshift(newSub);
+
+    savePortalData(current);
+    refreshData();
+    setSubmissionForm({
+      assignmentId: '',
+      fileName: '',
+      fileSize: '1.2 MB',
+      fileType: 'PDF',
+      notes: ''
+    });
+    setFeedback({
+      title: 'Assignment Submitted & Synced! ✓',
+      body: `Your assignment solution for "${newSub.assignmentTitle}" has been submitted successfully to your subject teacher (${targetHw?.assignedBy || 'Faculty'}).`
+    });
+  };
+
+  const handleSaveSubmissionReview = (e) => {
+    e.preventDefault();
+    if (!reviewSubmissionModal) return;
+
+    const current = getPortalData();
+    if (!current.assignmentSubmissions) current.assignmentSubmissions = [];
+
+    const updated = current.assignmentSubmissions.map((s) => {
+      if (s.id === reviewSubmissionModal.id) {
+        return {
+          ...s,
+          status: 'Reviewed',
+          grade: reviewGradeInput,
+          teacherRemarks: reviewRemarksInput,
+          reviewedBy: currentTeacherName || user?.name || 'Faculty Member',
+          reviewedAt: new Date().toISOString()
+        };
+      }
+      return s;
+    });
+
+    current.assignmentSubmissions = updated;
+    savePortalData(current);
+    refreshData();
+    setReviewSubmissionModal(null);
+    setFeedback({
+      title: 'Submission Evaluated ✓',
+      body: `Grade "${reviewGradeInput}" and remarks recorded for ${reviewSubmissionModal.studentName} (${reviewSubmissionModal.assignmentTitle}).`
+    });
+  };
+
   
   const handleSaveStudyMaterial = (e) => {
     e.preventDefault();
@@ -627,26 +1016,49 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
       : [{ subject: 'General', date: new Date().toISOString().split('T')[0], time: '09:30 AM - 12:30 PM', room: 'Hall A-1', maxMarks: 100, passMarks: 35 }];
 
     if (editingExamId) {
-      
-      const subItem = listToSave[0];
-      const examIndex = current.exams.findIndex((x) => x.id === editingExamId);
-      if (examIndex !== -1) {
-        current.exams[examIndex] = {
-          ...current.exams[examIndex],
-          name: examForm.name,
-          grade: examForm.grade,
-          subject: subItem.subject,
-          date: subItem.date,
-          time: subItem.time,
-          room: subItem.room,
-          maxMarks: parseInt(subItem.maxMarks) || 100,
-          passMarks: parseInt(subItem.passMarks) || 35,
-          updatedBy: user?.name || (role === 'principal' ? 'Principal Office' : 'Faculty Member'),
-          lastUpdated: new Date().toISOString()
-        };
+      if (editingExamSeriesKey) {
+        // Remove existing papers of this series
+        current.exams = (current.exams || []).filter((x) => {
+          const key = `${(x.name || '').trim()}___${(x.grade || '').trim()}`;
+          return key !== editingExamSeriesKey;
+        });
+        // Add updated papers
+        listToSave.forEach((subItem, index) => {
+          current.exams.unshift({
+            id: subItem.id || `EX-${Date.now().toString().slice(-4)}-${index + 1}`,
+            name: examForm.name,
+            subject: subItem.subject || 'Subject ' + (index + 1),
+            grade: examForm.grade,
+            date: subItem.date || new Date().toISOString().split('T')[0],
+            time: subItem.time || '09:30 AM - 12:30 PM',
+            room: subItem.room || 'Hall A-1',
+            maxMarks: parseInt(subItem.maxMarks) || 100,
+            passMarks: parseInt(subItem.passMarks) || 35,
+            syllabus: examForm.syllabus || 'Full subject syllabus',
+            status: subItem.status || 'Scheduled',
+            uploadedBy: user?.name || (role === 'principal' ? 'Principal Office' : 'Faculty Member')
+          });
+        });
+      } else {
+        const subItem = listToSave[0];
+        const examIndex = current.exams.findIndex((x) => x.id === editingExamId);
+        if (examIndex !== -1) {
+          current.exams[examIndex] = {
+            ...current.exams[examIndex],
+            name: examForm.name,
+            grade: examForm.grade,
+            subject: subItem.subject,
+            date: subItem.date,
+            time: subItem.time,
+            room: subItem.room,
+            maxMarks: parseInt(subItem.maxMarks) || 100,
+            passMarks: parseInt(subItem.passMarks) || 35,
+            updatedBy: user?.name || (role === 'principal' ? 'Principal Office' : 'Faculty Member'),
+            lastUpdated: new Date().toISOString()
+          };
+        }
       }
     } else {
-      
       listToSave.forEach((subItem, index) => {
         const newExam = {
           id: `EX-${Date.now().toString().slice(-4)}-${index + 1}`,
@@ -671,9 +1083,10 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
     const isEditMode = Boolean(editingExamId);
     setIsExamModalOpen(false);
     setEditingExamId(null);
+    setEditingExamSeriesKey(null);
     setExamForm({
       name: 'Midterm Examination 2026',
-      grade: 'Grade 10-A',
+      grade: schoolClasses[0] || 'Grade 10-A',
       syllabus: '',
       subjectsList: [
         { subject: 'Tamil', date: new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0], time: '09:30 AM - 12:30 PM', room: 'Hall A-1', maxMarks: 100, passMarks: 35 },
@@ -687,8 +1100,59 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
       title: isEditMode ? 'Exam Details Updated' : 'Exam Scheduled & Published',
       body: isEditMode
         ? `Exam details have been updated successfully and synced to Student & Parent dashboards.`
-        : `Examination schedule for ${examForm.grade} has been published and is now visible to all students and parents.`
+        : `Examination timetable for ${examForm.grade} has been published and is now visible in table format.`
     });
+  };
+
+  const handleToggleExamSeriesStatus = (examName, examGrade, currentStatus) => {
+    const nextStatus = (currentStatus === 'Completed' || currentStatus === 'Finished') ? 'Scheduled' : 'Completed';
+    const current = getPortalData();
+    (current.exams || []).forEach((x) => {
+      if ((x.name || '').trim() === examName.trim() && (x.grade || '').trim() === examGrade.trim()) {
+        x.status = nextStatus;
+      }
+    });
+    savePortalData(current);
+    refreshData();
+    setFeedback({
+      title: nextStatus === 'Completed' ? 'Timetable Marked Finished' : 'Timetable Marked Scheduled',
+      body: `Examination timetable for "${examName}" (${examGrade}) is now marked as ${nextStatus === 'Completed' ? 'Finished / Completed ✓' : 'Scheduled ⏳'}.`
+    });
+  };
+
+  const handleDeleteExamSeries = (examName, examGrade) => {
+    if (!window.confirm(`Are you sure you want to remove the entire examination timetable for "${examName}" (${examGrade})?`)) return;
+    const current = getPortalData();
+    current.exams = (current.exams || []).filter((x) => {
+      return !((x.name || '').trim() === examName.trim() && (x.grade || '').trim() === examGrade.trim());
+    });
+    savePortalData(current);
+    refreshData();
+    setFeedback({
+      title: 'Timetable Removed',
+      body: `Examination timetable for "${examName}" (${examGrade}) has been removed.`
+    });
+  };
+
+  const handleEditExamSeries = (grp) => {
+    setEditingExamId(grp.papers[0]?.id || 'SERIES');
+    setEditingExamSeriesKey(grp.seriesKey);
+    setExamForm({
+      name: grp.name,
+      grade: grp.grade,
+      syllabus: grp.papers[0]?.syllabus || '',
+      subjectsList: grp.papers.map((p) => ({
+        id: p.id,
+        subject: p.subject,
+        date: p.date,
+        time: p.time,
+        room: p.room,
+        maxMarks: p.maxMarks || 100,
+        passMarks: p.passMarks || 35,
+        status: p.status || 'Scheduled'
+      }))
+    });
+    setIsExamModalOpen(true);
   };
 
   const handleDeleteExam = (examId) => {
@@ -700,6 +1164,94 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
     setFeedback({
       title: 'Exam Removed',
       body: 'The examination timetable entry has been removed.'
+    });
+  };
+
+  // Principal & Timetable Slot Assignment Handlers
+  const handleOpenPrincipalAssignSlot = (className, day, period, teacherName = '') => {
+    const normClass = (className || '').trim().toLowerCase();
+    const pNum = parseInt(period);
+    const existing = (data.classTimetables || []).find(
+      (t) => (t.className || '').trim().toLowerCase() === normClass && t.day === day && parseInt(t.period) === pNum && (!teacherName || t.teacherName === teacherName)
+    ) || (data.classTimetables || []).find(
+      (t) => (t.className || '').trim().toLowerCase() === normClass && t.day === day && parseInt(t.period) === pNum
+    );
+
+    const targetClass = className || (existing ? existing.className : (principalTimetableClass || 'Grade 10-A'));
+    const targetTeacher = existing ? existing.teacherName : (teacherName || (data.teachers && data.teachers[0]?.name) || '');
+    const targetSubject = existing ? existing.subject : '';
+
+    setAssignSlotModal({
+      className: targetClass,
+      day: day,
+      period: pNum,
+      subject: targetSubject,
+      teacherName: targetTeacher,
+      lockedTeacher: teacherName
+    });
+  };
+
+  const handleSavePrincipalAssignSlot = (e) => {
+    e.preventDefault();
+    if (!assignSlotModal) return;
+
+    const current = getPortalData();
+    if (!current.classTimetables) current.classTimetables = [];
+
+    const finalClassName = (assignSlotModal.className || '').trim();
+    const normFinal = finalClassName.toLowerCase();
+    const slotPeriod = parseInt(assignSlotModal.period);
+
+    // Remove existing slot
+    current.classTimetables = current.classTimetables.filter(
+      (t) =>
+        !(
+          (t.className || '').trim().toLowerCase() === normFinal &&
+          t.day === assignSlotModal.day &&
+          parseInt(t.period) === slotPeriod
+        ) &&
+        !(
+          assignSlotModal.lockedTeacher &&
+          t.teacherName === assignSlotModal.lockedTeacher &&
+          t.day === assignSlotModal.day &&
+          parseInt(t.period) === slotPeriod
+        )
+    );
+
+    // Add new slot
+    current.classTimetables.push({
+      className: finalClassName,
+      day: assignSlotModal.day,
+      period: slotPeriod,
+      subject: assignSlotModal.subject,
+      teacherName: assignSlotModal.teacherName,
+      schoolId: user?.schoolId || 'SCHOOL002'
+    });
+
+    savePortalData(current);
+    refreshData();
+    const desc = `${assignSlotModal.subject} (${assignSlotModal.teacherName}) for ${finalClassName} on ${assignSlotModal.day} Period ${slotPeriod}`;
+    setAssignSlotModal(null);
+    setFeedback({
+      title: 'Timetable Assigned & Live Synced',
+      body: `Assigned ${desc}. This schedule is immediately visible in the Teacher Dashboard and Classroom Timetable.`
+    });
+  };
+
+  const handleClearPrincipalAssignSlot = (className, day, period) => {
+    const current = getPortalData();
+    if (!current.classTimetables) return;
+    const normClass = (className || '').trim().toLowerCase();
+    const pNum = parseInt(period);
+    current.classTimetables = current.classTimetables.filter(
+      (t) => !((t.className || '').trim().toLowerCase() === normClass && t.day === day && parseInt(t.period) === pNum)
+    );
+    savePortalData(current);
+    refreshData();
+    setAssignSlotModal(null);
+    setFeedback({
+      title: 'Period Slot Cleared',
+      body: `Period ${period} on ${day} for ${className} has been cleared and set to Free Period.`
     });
   };
 
@@ -1165,39 +1717,119 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
           });
 
           
-          const classSections = [
-            { cls: 'Grade 10-A', section: 'A', stream: 'General / CBSE', teacher: 'Mrs. Priya Krishnan', room: 'Room 201', total: 38, basePresent: 36 },
-            { cls: 'Grade 10-B', section: 'B', stream: 'General / CBSE', teacher: 'Mr. Ramanathan K.', room: 'Room 202', total: 37, basePresent: 36 },
-            { cls: 'Grade 11-A', section: 'A', stream: 'Science (Bio-Maths)', teacher: 'Dr. Anandhi Rajan', room: 'Science Block 101', total: 40, basePresent: 39 },
-            { cls: 'Grade 11-B', section: 'B', stream: 'Commerce & Accounts', teacher: 'Mrs. Jayanthi S.', room: 'Room 304', total: 39, basePresent: 37 },
-            { cls: 'Grade 12-A', section: 'A', stream: 'Science (Computer)', teacher: 'Mr. Anand Narayanan', room: 'Lab 2', total: 42, basePresent: 41 },
-            { cls: 'Grade 12-B', section: 'B', stream: 'Commerce & Economics', teacher: 'Mrs. Chitra Devi', room: 'Room 306', total: 41, basePresent: 39 },
-            { cls: 'Grade 9-A', section: 'A', stream: 'Secondary', teacher: 'Mrs. Selvi Murugan', room: 'Room 105', total: 36, basePresent: 34 },
-            { cls: 'Grade 9-B', section: 'B', stream: 'Secondary', teacher: 'Mr. V. Balaji', room: 'Room 106', total: 35, basePresent: 33 },
-            { cls: 'Grade 8-A', section: 'A', stream: 'Middle School', teacher: 'Ms. Meena Kumari', room: 'Room 101', total: 36, basePresent: 35 },
-            { cls: 'Grade 8-B', section: 'B', stream: 'Middle School', teacher: 'Ms. K. Suganthi', room: 'Room 102', total: 35, basePresent: 33 },
-            { cls: 'Grade 7-A', section: 'A', stream: 'Middle School', teacher: 'Mrs. Lakshmi Narayanan', room: 'Room G-3', total: 34, basePresent: 33 },
-            { cls: 'Grade 6-A', section: 'A', stream: 'Upper Primary', teacher: 'Mr. K. Parthiban', room: 'Room G-1', total: 33, basePresent: 31 },
-          ];
-
+          const auditDateStr = selectedAttendanceDate; // YYYY-MM-DD
           
-          const dateSeed = (selDateObj.getDate() * 3 + selDateObj.getMonth()) % 5;
-          const processedClasses = classSections.map((item, idx) => {
-            if (isSunday) {
-              return { ...item, present: 0, absent: 0, pct: '0%', status: 'Sunday Holiday' };
+          // Gather all distinct classes dynamically from school classes and enrolled students
+          const dynamicClassesMap = new Map();
+          (data.classes || []).forEach((c) => {
+            const name = c.name || c.className || c.grade || '';
+            if (name) {
+              dynamicClassesMap.set(name.toLowerCase().trim(), {
+                cls: name,
+                section: c.section || 'A',
+                stream: c.stream || c.academicTrack || 'General / Academic',
+                teacher: c.classTeacher || c.teacher || 'Assigned Teacher',
+                room: c.room || c.roomNo || 'Campus Wing',
+              });
             }
-            const offset = (idx + dateSeed) % 3 === 0 ? 1 : 0;
-            const present = Math.min(item.total, Math.max(item.total - 4, item.basePresent - offset));
-            const absent = item.total - present;
-            const pct = ((present / item.total) * 100).toFixed(1) + '%';
-            const status = parseFloat(pct) >= 97 ? 'Top Performing' : parseFloat(pct) >= 94 ? 'Normal' : 'Attention';
-            return { ...item, present, absent, pct, status };
+          });
+          (data.students || []).forEach((s) => {
+            const cls = (s.class || '').trim();
+            if (cls && !dynamicClassesMap.has(cls.toLowerCase())) {
+              dynamicClassesMap.set(cls.toLowerCase(), {
+                cls: cls,
+                section: s.section || 'A',
+                stream: 'Secondary / Senior',
+                teacher: 'Class Teacher',
+                room: 'Main Wing',
+              });
+            }
           });
 
-          const totalAll = classSections.reduce((s, c) => s + c.total, 0);
-          const presentAll = isSunday ? 0 : processedClasses.reduce((s, c) => s + c.present, 0);
-          const absentAll = isSunday ? 0 : totalAll - presentAll;
-          const avgRate = isSunday ? '0.0%' : ((presentAll / totalAll) * 100).toFixed(1) + '%';
+          const defaultFallbackClasses = [
+            { cls: 'Grade 10-A', section: 'A', stream: 'General / CBSE', teacher: 'Mrs. Priya Krishnan', room: 'Room 201' },
+            { cls: 'Grade 10-B', section: 'B', stream: 'General / CBSE', teacher: 'Mr. Ramanathan K.', room: 'Room 202' },
+            { cls: 'Grade 11-A', section: 'A', stream: 'Science (Bio-Maths)', teacher: 'Dr. Anandhi Rajan', room: 'Science Block 101' },
+            { cls: 'Grade 11-B', section: 'B', stream: 'Commerce & Accounts', teacher: 'Mrs. Jayanthi S.', room: 'Room 304' },
+            { cls: 'Grade 12-A', section: 'A', stream: 'Science (Computer)', teacher: 'Mr. Vijay Ananth', room: 'Lab 2' },
+            { cls: 'Grade 12-B', section: 'B', stream: 'Commerce & Economics', teacher: 'Mrs. Chitra Devi', room: 'Room 306' },
+            { cls: 'Grade 9-A', section: 'A', stream: 'Secondary', teacher: 'Mrs. Selvi Murugan', room: 'Room 105' },
+            { cls: 'Grade 9-B', section: 'B', stream: 'Secondary', teacher: 'Mr. V. Balaji', room: 'Room 106' },
+            { cls: 'Grade 8-A', section: 'A', stream: 'Middle School', teacher: 'Ms. Meena Kumari', room: 'Room 101' },
+            { cls: 'Grade 8-B', section: 'B', stream: 'Middle School', teacher: 'Ms. K. Suganthi', room: 'Room 102' },
+            { cls: 'Grade 7-A', section: 'A', stream: 'Middle School', teacher: 'Mrs. Lakshmi Narayanan', room: 'Room G-3' },
+            { cls: 'Grade 6-A', section: 'A', stream: 'Upper Primary', teacher: 'Mr. K. Parthiban', room: 'Room G-1' },
+          ];
+
+          const schoolClasses = dynamicClassesMap.size > 0
+            ? Array.from(dynamicClassesMap.values())
+            : defaultFallbackClasses;
+
+          const isClassMatch = (c1, c2) => {
+            if (!c1 || !c2) return false;
+            const norm1 = String(c1).toLowerCase().replace(/[^a-z0-9]/g, '');
+            const norm2 = String(c2).toLowerCase().replace(/[^a-z0-9]/g, '');
+            return norm1 === norm2 || norm1.includes(norm2) || norm2.includes(norm1);
+          };
+
+          const processedClasses = schoolClasses.map((item) => {
+            const classStudents = (data.students || []).filter((s) => isClassMatch(s.class, item.cls));
+            const total = classStudents.length > 0 ? classStudents.length : 35;
+
+            if (isSunday) {
+              return { ...item, total, present: 0, absent: 0, pct: '0%', status: 'Sunday Holiday', isLogged: false, log: null, classStudents };
+            }
+
+            // Look for matching teacher attendance log for selected date
+            const log = (data.attendanceLogs || []).find(
+              (l) => l.date === auditDateStr && isClassMatch(l.className, item.cls)
+            );
+
+            if (log && log.records) {
+              let present = 0;
+              let absent = 0;
+              if (classStudents.length > 0) {
+                classStudents.forEach((st) => {
+                  if (log.records[st.roll] === 'absent') {
+                    absent++;
+                  } else {
+                    present++;
+                  }
+                });
+              } else {
+                const recVals = Object.values(log.records);
+                present = recVals.filter((v) => v === 'present').length;
+                absent = recVals.filter((v) => v === 'absent').length;
+              }
+              const effTotal = (present + absent) || total;
+              const pct = effTotal > 0 ? ((present / effTotal) * 100).toFixed(1) + '%' : '100.0%';
+              const status = `✓ Logged by ${log.markedBy || 'Teacher'}`;
+              return { ...item, total: effTotal, present, absent, pct, status, isLogged: true, log, classStudents };
+            }
+
+            return {
+              ...item,
+              total,
+              present: '—',
+              absent: '—',
+              pct: '—',
+              status: '⏳ Pending Submission',
+              isLogged: false,
+              log: null,
+              classStudents,
+            };
+          });
+
+          const loggedClasses = processedClasses.filter((c) => c.isLogged);
+          const totalAll = processedClasses.reduce((s, c) => s + (typeof c.total === 'number' ? c.total : 0), 0);
+          const loggedStudentsTotal = loggedClasses.reduce((s, c) => s + (typeof c.total === 'number' ? c.total : 0), 0);
+          const presentAll = isSunday ? 0 : loggedClasses.reduce((s, c) => s + (typeof c.present === 'number' ? c.present : 0), 0);
+          const absentAll = isSunday ? 0 : loggedClasses.reduce((s, c) => s + (typeof c.absent === 'number' ? c.absent : 0), 0);
+          const avgRate = isSunday
+            ? '0.0%'
+            : loggedStudentsTotal > 0
+            ? ((presentAll / loggedStudentsTotal) * 100).toFixed(1) + '%'
+            : '—';
 
           return (
             <div>
@@ -1260,30 +1892,34 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
               <div className="grid-4" style={{ marginBottom: '22px' }}>
                 <div className="portal-card" style={{ borderLeftColor: '#3b82f6', padding: '16px 18px' }}>
                   <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>Total Registered Classes</div>
-                  <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#1e3a8a', margin: '4px 0' }}>12 Sections</div>
-                  <span style={{ fontSize: '0.75rem', color: '#2563eb', fontWeight: 600 }}>Grade 6 to Grade 12</span>
+                  <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#1e3a8a', margin: '4px 0' }}>{processedClasses.length} Sections</div>
+                  <span style={{ fontSize: '0.75rem', color: '#2563eb', fontWeight: 600 }}>{totalAll} Total Students Enrolled</span>
                 </div>
 
                 <div className="portal-card" style={{ borderLeftColor: '#10b981', padding: '16px 18px' }}>
                   <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>Overall Attendance %</div>
                   <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#047857', margin: '4px 0' }}>{avgRate}</div>
                   <span style={{ fontSize: '0.75rem', color: '#16a34a', fontWeight: 600 }}>
-                    {presentAll} Students Present Today
+                    {presentAll} Present ({loggedClasses.length} of {processedClasses.length} classes logged)
                   </span>
                 </div>
 
                 <div className="portal-card" style={{ borderLeftColor: '#f59e0b', padding: '16px 18px' }}>
                   <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>Absentees Count</div>
                   <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#b45309', margin: '4px 0' }}>{absentAll} Students</div>
-                  <span style={{ fontSize: '0.75rem', color: '#d97706', fontWeight: 600 }}>Parent SMS Alerts Sent ✓</span>
+                  <span style={{ fontSize: '0.75rem', color: '#d97706', fontWeight: 600 }}>
+                    {absentAll > 0 ? `${absentAll} Absent marked by teachers` : 'Zero Absentees Reported'}
+                  </span>
                 </div>
 
                 <div className="portal-card" style={{ borderLeftColor: '#8b5cf6', padding: '16px 18px' }}>
-                  <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>Audit Date</div>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#6d28d9', margin: '6px 0' }}>
-                    {selDateObj.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  <div style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>Register Status</div>
+                  <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#6d28d9', margin: '6px 0' }}>
+                    {loggedClasses.length} / {processedClasses.length}
                   </div>
-                  <span style={{ fontSize: '0.75rem', color: '#7c3aed', fontWeight: 600 }}>{selDateObj.toLocaleDateString('en-IN', { weekday: 'long' })}</span>
+                  <span style={{ fontSize: '0.75rem', color: loggedClasses.length === processedClasses.length ? '#16a34a' : '#7c3aed', fontWeight: 600 }}>
+                    {loggedClasses.length === processedClasses.length ? '✓ All Classes Submitted' : `${processedClasses.length - loggedClasses.length} Classes Pending Entry`}
+                  </span>
                 </div>
               </div>
 
@@ -1438,7 +2074,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                     const allLeaves = (staffLeaves && staffLeaves.length > 0) ? staffLeaves : (getPortalData()?.staffLeaves || []);
                     const totalT = (data.teachers && data.teachers.length > 0) ? data.teachers.length : 8;
                     const teachersList = (data.teachers && data.teachers.length > 0) ? data.teachers : [
-                      { name: 'Mrs. Priya Krishnan' }, { name: 'Dr. Anandhi Rajan' }, { name: 'Mr. Anand Narayanan' }, { name: 'Mrs. Selvi Murugan' },
+                      { name: 'Mrs. Priya Krishnan' }, { name: 'Dr. Anandhi Rajan' }, { name: 'Mr. Vijay Ananth' }, { name: 'Mrs. Selvi Murugan' },
                       { name: 'Mr. Ramanathan K.' }, { name: 'Mrs. Jayanthi S.' }, { name: 'Ms. K. Suganthi' }, { name: 'Mr. V. Balaji' }
                     ];
                     const onLeaveToday = teachersList.filter((t) => getStaffLeaveOnDate(t.name, todayStr, allLeaves) || t.status === 'On Leave').length;
@@ -1613,67 +2249,81 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                 </div>
               </div>
 
-              
-              <div
-                className="portal-card clickable-card"
-                style={{
-                  borderLeftColor: '#059669',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  padding: '18px 20px',
-                  background: '#ffffff',
-                }}
-                title="Click to view fee collection register & pending dues"
-                onClick={() => setActiveTab && setActiveTab('fee-collection-tracker')}
-              >
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.04em' }}>
-                      Fee Collection & Dues
-                    </span>
-                    <span style={{ fontSize: '1.25rem' }}></span>
-                  </div>
-                  <div style={{ fontSize: '2rem', fontWeight: 800, color: '#059669', margin: '8px 0 4px 0', lineHeight: 1.1 }}>
-                    ₹42,000
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: '#dc2626', fontWeight: 600 }}>
-                    ₹52,000 Outstanding Dues &bull; 4 Pending
-                  </div>
-                </div>
+              {/* Card 4: Fee Collection & Dues */}
+              {(() => {
+                const totalPaidAmt = feeRecords.reduce((acc, r) => {
+                  const num = parseInt(String(r.paid || '0').replace(/[^0-9]/g, ''), 10) || 0;
+                  return acc + num;
+                }, 0);
+                const totalDueAmt = feeRecords.reduce((acc, r) => {
+                  const num = parseInt(String(r.due || '0').replace(/[^0-9]/g, ''), 10) || 0;
+                  return acc + num;
+                }, 0);
+                const pendingFeeCount = feeRecords.filter((r) => r.status !== 'PAID').length;
 
-                <div
-                  style={{
-                    marginTop: '16px',
-                    paddingTop: '12px',
-                    borderTop: '1px solid #f1f5f9',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#059669' }}>
-                    View Fee Register
-                  </span>
-                  <span
+                return (
+                  <div
+                    className="portal-card clickable-card"
                     style={{
-                      background: '#ecfdf5',
-                      color: '#059669',
-                      width: '26px',
-                      height: '26px',
-                      borderRadius: '50%',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '0.85rem',
-                      fontWeight: 700,
+                      borderLeftColor: '#059669',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      padding: '18px 20px',
+                      background: '#ffffff',
                     }}
+                    title="Click to view fee collection register & pending dues"
+                    onClick={() => setActiveTab && setActiveTab('fee-collection-tracker')}
                   >
-                    &rarr;
-                  </span>
-                </div>
-              </div>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.78rem', textTransform: 'uppercase', color: '#64748b', fontWeight: 700, letterSpacing: '0.04em' }}>
+                          Fee Collection & Dues
+                        </span>
+                        <span style={{ fontSize: '1.25rem' }}>💰</span>
+                      </div>
+                      <div style={{ fontSize: '2rem', fontWeight: 800, color: '#059669', margin: '8px 0 4px 0', lineHeight: 1.1 }}>
+                        ₹{totalPaidAmt.toLocaleString('en-IN')}
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: totalDueAmt > 0 ? '#dc2626' : '#16a34a', fontWeight: 600 }}>
+                        ₹{totalDueAmt.toLocaleString('en-IN')} Outstanding Dues &bull; {pendingFeeCount} Pending
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        marginTop: '16px',
+                        paddingTop: '12px',
+                        borderTop: '1px solid #f1f5f9',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#059669' }}>
+                        View Fee Register
+                      </span>
+                      <span
+                        style={{
+                          background: '#ecfdf5',
+                          color: '#059669',
+                          width: '26px',
+                          height: '26px',
+                          borderRadius: '50%',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '0.85rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        &rarr;
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             
@@ -1788,7 +2438,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                     </tr>
                     <tr>
                       <td data-label="Class & Section"><strong>Grade 12-A</strong></td>
-                      <td data-label="Class Teacher">Mr. Anand Narayanan</td>
+                      <td data-label="Class Teacher">Mr. Vijay Ananth</td>
                       <td data-label="Total Enrolled">42</td>
                       <td data-label="Today's Present"><span style={{ color: '#16a34a', fontWeight: 700 }}>41</span></td>
                       <td data-label="Attendance Rate"><span className="badge badge-success">97.6%</span></td>
@@ -1818,18 +2468,35 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
           <div>
             
             {(() => {
-              
               const recordsForRole = role === 'teacher'
-                ? feeRecords.filter((r) => (isClassMatch(r.class, currentTeacherClass) || isClassMatch(r.class, teacherSelectedClass)) && r.status !== 'PAID')
+                ? feeRecords.filter((r) => isClassMatch(r.class, currentTeacherClass) || isClassMatch(r.class, teacherSelectedClass))
                 : feeRecords;
 
-              const totalPending = recordsForRole.reduce((acc, r) => {
-                const num = parseInt(r.due.replace(/[^0-9]/g, ''), 10) || 0;
+              const totalCollected = recordsForRole.reduce((acc, r) => {
+                const num = parseInt(String(r.paid || '0').replace(/[^0-9]/g, ''), 10) || 0;
                 return acc + num;
               }, 0);
+
+              const totalPending = recordsForRole.reduce((acc, r) => {
+                const num = parseInt(String(r.due || '0').replace(/[^0-9]/g, ''), 10) || 0;
+                return acc + num;
+              }, 0);
+
               const pendingCount = role === 'teacher'
-                ? recordsForRole.length
+                ? recordsForRole.filter((r) => r.status !== 'PAID').length
                 : feeRecords.filter((r) => r.status !== 'PAID').length;
+
+              const paidCount = recordsForRole.filter(r => r.status === 'PAID').length;
+              const totalBilled = totalCollected + totalPending;
+              const collectionRate = totalBilled > 0 ? ((totalCollected / totalBilled) * 100).toFixed(1) : '0.0';
+
+              const availableFeeClasses = Array.from(
+                new Set([
+                  ...(data.classes || []).map((c) => c.name),
+                  ...(data.students || []).map((s) => s.class),
+                  ...feeRecords.map((r) => r.class)
+                ].filter(Boolean))
+              ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
               return (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px', marginBottom: '24px' }}>
@@ -1861,13 +2528,13 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                       </div>
                       <div>
                         <div style={{ fontSize: '0.82rem', opacity: 0.9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                          Total Fee Collect Today
+                          Total Fees Collected
                         </div>
                         <div style={{ fontSize: '2rem', fontWeight: 900, margin: '2px 0 4px', letterSpacing: '-0.5px' }}>
-                          ₹42,000
+                          ₹{totalCollected.toLocaleString('en-IN')}
                         </div>
                         <div style={{ fontSize: '0.78rem', opacity: 0.85, display: 'flex', alignItems: 'center', gap: '5px' }}>
-                          <span>3 Payments Received Today</span> &bull; <span>Verified</span>
+                          <span>{paidCount} Payments Cleared</span> &bull; <span>Collection Rate: {collectionRate}%</span>
                         </div>
                       </div>
                     </div>
@@ -1901,7 +2568,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                     </div>
                     <div>
                       <div style={{ fontSize: '0.82rem', opacity: 0.9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                        {role === 'teacher' ? `${currentTeacherClass} - Pending Fees` : 'Pending Fees'}
+                        {role === 'teacher' ? `${currentTeacherClass} - Pending Fees` : 'Total Outstanding Dues'}
                       </div>
                       <div style={{ fontSize: '2rem', fontWeight: 900, margin: '2px 0 4px', letterSpacing: '-0.5px' }}>
                         ₹{totalPending.toLocaleString('en-IN')}
@@ -1980,22 +2647,43 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                           {c.name} (Class In-Charge)
                         </option>
                       ))}
+                      {schoolClasses
+                        .filter((sc) => !teacherClasses.some((tc) => isClassMatch(tc.name, sc)))
+                        .map((sc) => (
+                          <option key={sc} value={sc}>
+                            {sc}
+                          </option>
+                        ))}
                     </select>
                   </div>
                 ) : (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>Class:</span>
-                    <select
-                      className="sa-filter-select"
-                      value={feeClassFilter}
-                      onChange={(e) => setFeeClassFilter(e.target.value)}
-                      style={{ minWidth: '150px' }}
-                    >
-                      <option value="All">All Classes (Grade 10-A, 10-B, 9-A)</option>
-                      <option value="Grade 10-A">Grade 10-A</option>
-                      <option value="Grade 10-B">Grade 10-B</option>
-                      <option value="Grade 9-A">Grade 9-A</option>
-                    </select>
+                    {(() => {
+                      const availableFeeClasses = Array.from(
+                        new Set([
+                          ...(data.classes || []).map((c) => c.name),
+                          ...(data.students || []).map((s) => s.class),
+                          ...feeRecords.map((r) => r.class)
+                        ].filter(Boolean))
+                      ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+                      return (
+                        <select
+                          className="sa-filter-select"
+                          value={feeClassFilter}
+                          onChange={(e) => setFeeClassFilter(e.target.value)}
+                          style={{ minWidth: '160px' }}
+                        >
+                          <option value="All">All Classes ({availableFeeClasses.length} Sections)</option>
+                          {availableFeeClasses.map((cls) => (
+                            <option key={cls} value={cls}>
+                              {cls}
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -2012,7 +2700,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                           if (role === 'teacher') {
                             return (isClassMatch(r.class, currentTeacherClass) || isClassMatch(r.class, teacherSelectedClass)) && r.status !== 'PAID';
                           }
-                          return feeClassFilter === 'All' || r.class === feeClassFilter;
+                          return feeClassFilter === 'All' || isClassMatch(r.class, feeClassFilter);
                         });
 
                       const exportData = listToExport.map((r) => ({
@@ -2045,7 +2733,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                   onClick={() => {
                     const listToRemind = feeRecords.filter((r) => {
                       if (role === 'teacher') {
-                        return (isClassMatch(r.class, currentTeacherClass) || isClassMatch(r.class, teacherSelectedClass)) && r.status !== 'PAID';
+                        return isClassMatch(r.class, currentTeacherClass) || isClassMatch(r.class, teacherSelectedClass);
                       }
                       return r.status !== 'PAID';
                     });
@@ -2075,9 +2763,9 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                   {feeRecords
                     .filter((r) => {
                       if (role === 'teacher') {
-                        return (isClassMatch(r.class, currentTeacherClass) || isClassMatch(r.class, teacherSelectedClass)) && r.status !== 'PAID';
+                        return isClassMatch(r.class, currentTeacherClass) || isClassMatch(r.class, teacherSelectedClass);
                       }
-                      return feeClassFilter === 'All' || r.class === feeClassFilter;
+                      return feeClassFilter === 'All' || isClassMatch(r.class, feeClassFilter);
                     })
                     .filter((r) => {
                       if (!feeSearch) return true;
@@ -2166,7 +2854,12 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                       </tr>
                     ))}
                   {feeRecords
-                    .filter((r) => feeClassFilter === 'All' || r.class === feeClassFilter)
+                    .filter((r) => {
+                      if (role === 'teacher') {
+                        return isClassMatch(r.class, currentTeacherClass) || isClassMatch(r.class, teacherSelectedClass);
+                      }
+                      return feeClassFilter === 'All' || isClassMatch(r.class, feeClassFilter);
+                    })
                     .filter((r) => {
                       if (!feeSearch) return true;
                       const q = feeSearch.toLowerCase();
@@ -2325,6 +3018,325 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
         
         
         
+        
+        {role === 'principal' && (activeTab === 'academic-timetable' || activeTab === 'view-timetables') && (() => {
+          const classList = (data.classes && data.classes.length > 0) ? data.classes : [];
+          const teacherList = (data.teachers && data.teachers.length > 0) ? data.teachers : [];
+          const selectedClass = classList.find((c) => isClassMatch(c.name, principalTimetableClass)) || classList[0] || { name: 'Grade 10-A', room: 'A-102', teacher: 'Mrs. Priya Krishnan', strength: 38 };
+          const selectedTeacher = teacherList.find((t) => t.name === principalSelectedTeacher) || teacherList[0] || { name: 'Mr. Vijay Ananth', subject: 'Computer Science', class: 'Grade 12-A' };
+
+          const totalAssignedPeriods = (data.classTimetables || []).length;
+
+          return (
+            <div>
+              {/* Header card with action buttons */}
+              <div className="portal-card" style={{ marginBottom: '20px', borderLeftColor: 'var(--color-primary)', padding: '18px 24px', background: '#ffffff', boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '1.6rem' }}>📅</span>
+                      <div>
+                        <h3 style={{ margin: 0, color: 'var(--color-primary)', fontSize: '1.3rem', fontWeight: 800 }}>
+                          Faculty & Classroom Timetable Management
+                        </h3>
+                        <p style={{ margin: '4px 0 0', fontSize: '0.86rem', color: '#64748b' }}>
+                          Central master schedule: Assign, review, and live-synchronize teaching periods for faculty and classrooms across the school.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                    <span className="badge badge-success" style={{ fontSize: '0.82rem', padding: '6px 12px', fontWeight: 700 }}>
+                      🟢 Live Synced to Teacher Dashboards
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => handleOpenPrincipalAssignSlot(selectedClass.name, 'Monday', 1)}
+                      style={{ padding: '8px 18px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    >
+                      + Assign Period Slot
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick stats banner */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #f1f5f9' }}>
+                  <div style={{ background: '#eff6ff', padding: '10px 14px', borderRadius: '8px', border: '1px solid #dbeafe' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#1e40af', fontWeight: 700, textTransform: 'uppercase' }}>Active Classrooms</div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1e3a8a', marginTop: '2px' }}>{classList.length} Sections</div>
+                  </div>
+                  <div style={{ background: '#f0fdf4', padding: '10px 14px', borderRadius: '8px', border: '1px solid #dcfce7' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#166534', fontWeight: 700, textTransform: 'uppercase' }}>Faculty Instructors</div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#15803d', marginTop: '2px' }}>{teacherList.length} Teachers</div>
+                  </div>
+                  <div style={{ background: '#fefce8', padding: '10px 14px', borderRadius: '8px', border: '1px solid #fef08a' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#854d0e', fontWeight: 700, textTransform: 'uppercase' }}>Total Assigned Periods</div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#a16207', marginTop: '2px' }}>{totalAssignedPeriods} Weekly Slots</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* View Switcher: By Classroom vs By Faculty Member */}
+              <div className="sa-schools-header-bar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '14px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px 18px', marginBottom: '18px' }}>
+                <div style={{ display: 'flex', gap: '8px', background: '#f1f5f9', padding: '4px', borderRadius: '10px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setPrincipalTimetableViewMode('by-class')}
+                    style={{
+                      padding: '8px 18px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontWeight: 800,
+                      fontSize: '0.86rem',
+                      background: principalTimetableViewMode === 'by-class' ? '#ffffff' : 'transparent',
+                      color: principalTimetableViewMode === 'by-class' ? '#1e3a8a' : '#64748b',
+                      boxShadow: principalTimetableViewMode === 'by-class' ? '0 2px 6px rgba(0,0,0,0.08)' : 'none'
+                    }}
+                  >
+                    🏫 View & Assign by Classroom
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrincipalTimetableViewMode('by-teacher')}
+                    style={{
+                      padding: '8px 18px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontWeight: 800,
+                      fontSize: '0.86rem',
+                      background: principalTimetableViewMode === 'by-teacher' ? '#ffffff' : 'transparent',
+                      color: principalTimetableViewMode === 'by-teacher' ? '#1e3a8a' : '#64748b',
+                      boxShadow: principalTimetableViewMode === 'by-teacher' ? '0 2px 6px rgba(0,0,0,0.08)' : 'none'
+                    }}
+                  >
+                    👨‍🏫 View & Assign by Faculty Member
+                  </button>
+                </div>
+
+                {principalTimetableViewMode === 'by-class' ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <label style={{ fontWeight: 800, fontSize: '0.9rem', color: '#1e3a8a' }}>Select Classroom:</label>
+                    <select
+                      value={selectedClass.name}
+                      onChange={(e) => setPrincipalTimetableClass(e.target.value)}
+                      style={{ padding: '8px 16px', borderRadius: '8px', border: '2px solid #2563eb', fontWeight: 800, color: '#1e3a8a', background: '#eff6ff', cursor: 'pointer' }}
+                    >
+                      {classList.map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.name} &bull; Room {c.room} ({c.teacher})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <label style={{ fontWeight: 800, fontSize: '0.9rem', color: '#1e3a8a' }}>Select Faculty Member:</label>
+                    <select
+                      value={selectedTeacher.name}
+                      onChange={(e) => setPrincipalSelectedTeacher(e.target.value)}
+                      style={{ padding: '8px 16px', borderRadius: '8px', border: '2px solid #2563eb', fontWeight: 800, color: '#1e3a8a', background: '#eff6ff', cursor: 'pointer' }}
+                    >
+                      {teacherList.map((t) => (
+                        <option key={t.id || t.name} value={t.name}>
+                          {t.name} &bull; {t.subject} (Class: {t.class || 'N/A'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {/* Classroom quick selection pills */}
+              {principalTimetableViewMode === 'by-class' && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
+                  {classList.map((c) => {
+                    const isSelected = isClassMatch(c.name, selectedClass.name);
+                    return (
+                      <button
+                        key={c.name}
+                        type="button"
+                        onClick={() => setPrincipalTimetableClass(c.name)}
+                        className={`btn btn-sm ${isSelected ? 'btn-primary' : 'btn-outline'}`}
+                        style={{ padding: '6px 14px', fontSize: '0.82rem', borderRadius: '8px', fontWeight: isSelected ? 800 : 600, display: 'flex', alignItems: 'center', gap: '6px' }}
+                      >
+                        <span>{c.name}</span>
+                        <span className="badge" style={{ background: isSelected ? '#ffffff' : '#f1f5f9', color: isSelected ? '#1e3a8a' : '#475569', fontSize: '0.72rem', padding: '1px 5px' }}>
+                          Room {c.room}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Teacher quick selection pills */}
+              {principalTimetableViewMode === 'by-teacher' && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
+                  {teacherList.map((t) => {
+                    const isSelected = t.name === selectedTeacher.name;
+                    return (
+                      <button
+                        key={t.id || t.name}
+                        type="button"
+                        onClick={() => setPrincipalSelectedTeacher(t.name)}
+                        className={`btn btn-sm ${isSelected ? 'btn-primary' : 'btn-outline'}`}
+                        style={{ padding: '6px 14px', fontSize: '0.82rem', borderRadius: '8px', fontWeight: isSelected ? 800 : 600, display: 'flex', alignItems: 'center', gap: '6px' }}
+                      >
+                        <span>{t.name}</span>
+                        <span className="badge" style={{ background: isSelected ? '#ffffff' : '#f1f5f9', color: isSelected ? '#1e3a8a' : '#475569', fontSize: '0.72rem', padding: '1px 5px' }}>
+                          {t.subject || 'Faculty'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Active Section Info Strip */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px 18px', marginBottom: '18px' }}>
+                {principalTimetableViewMode === 'by-class' ? (
+                  <>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Selected Section</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1e3a8a', marginTop: '2px' }}>{selectedClass.name}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Class Teacher</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>{selectedClass.teacher || 'Unassigned'}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Room No</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>Room {selectedClass.room}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Class Strength</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: '#2563eb', marginTop: '2px' }}>{selectedClass.strength} Students Enrolled</div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Selected Instructor</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1e3a8a', marginTop: '2px' }}>{selectedTeacher.name}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Department / Subject</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>{selectedTeacher.subject}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Class Teacher Of</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>{selectedTeacher.class || 'No Class Assigned'}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Weekly Load</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: '#2563eb', marginTop: '2px' }}>
+                        {(data.classTimetables || []).filter((s) => s.teacherName === selectedTeacher.name).length} Teaching Periods
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Master Weekly Timetable Grid */}
+              <div className="table-responsive" style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #cbd5e1', overflow: 'hidden', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
+                <table className="timetable-grid" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center' }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '2px solid rgba(30,58,138,0.12)' }}>
+                      <th style={{ padding: '12px 14px', minWidth: '130px', textAlign: 'left', fontWeight: 800, color: '#1e3a8a' }}>Time / Period</th>
+                      {days.map((d) => (
+                        <th key={d} style={{ padding: '12px 14px', minWidth: '130px', fontWeight: 800, color: '#1e3a8a' }}>{d}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {periods.map((p) => (
+                      <tr key={p.period} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td data-label="Period" style={{ padding: '12px 14px', textAlign: 'left', fontWeight: 700, color: 'var(--color-primary)', background: '#fafbfc' }}>
+                          <div style={{ fontSize: '0.92rem' }}>Period {p.period}</div>
+                          <div style={{ fontSize: '0.74rem', fontWeight: 500, color: '#64748b', marginTop: '2px' }}>{p.time}</div>
+                        </td>
+                        {days.map((day) => {
+                          let slot = null;
+                          if (principalTimetableViewMode === 'by-class') {
+                            slot = (data.classTimetables || []).find(
+                              (s) => isClassMatch(s.className, selectedClass.name) && s.day === day && parseInt(s.period) === p.period
+                            );
+                          } else {
+                            slot = (data.classTimetables || []).find(
+                              (s) => s.teacherName === selectedTeacher.name && s.day === day && parseInt(s.period) === p.period
+                            );
+                          }
+
+                          if (slot) {
+                            return (
+                              <td key={day} data-label={`${day} Period ${p.period}`} style={{ padding: '8px' }}>
+                                <div
+                                  onClick={() => handleOpenPrincipalAssignSlot(slot.className, day, p.period, principalTimetableViewMode === 'by-teacher' ? selectedTeacher.name : '')}
+                                  style={{
+                                    background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                                    borderLeft: '4px solid #2563eb',
+                                    padding: '10px 10px',
+                                    borderRadius: '8px',
+                                    textAlign: 'left',
+                                    cursor: 'pointer',
+                                    boxShadow: '0 2px 6px rgba(37,99,235,0.12)',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                  title="Click to edit or reassign period"
+                                >
+                                  <div style={{ fontWeight: 800, color: '#1e3a8a', fontSize: '0.86rem' }}>{slot.subject}</div>
+                                  <div style={{ fontSize: '0.76rem', color: '#2563eb', fontWeight: 700, marginTop: '2px' }}>
+                                    {principalTimetableViewMode === 'by-class' ? `👨‍🏫 ${slot.teacherName}` : `🏫 ${slot.className}`}
+                                  </div>
+                                  <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '3px' }}>
+                                    ✏️ Click to reassign
+                                  </div>
+                                </div>
+                              </td>
+                            );
+                          } else {
+                            return (
+                              <td key={day} data-label={`${day} Period ${p.period}`} style={{ padding: '8px' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenPrincipalAssignSlot(principalTimetableViewMode === 'by-class' ? selectedClass.name : '', day, p.period, principalTimetableViewMode === 'by-teacher' ? selectedTeacher.name : '')}
+                                  style={{
+                                    width: '100%',
+                                    minHeight: '62px',
+                                    background: '#f8fafc',
+                                    border: '1.5px dashed #cbd5e1',
+                                    borderRadius: '8px',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    color: '#94a3b8',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 600,
+                                    padding: '6px'
+                                  }}
+                                  title="Click to assign teacher and subject"
+                                >
+                                  <span>+ Assign</span>
+                                  <span style={{ fontSize: '0.7rem', color: '#cbd5e1' }}>Free Period</span>
+                                </button>
+                              </td>
+                            );
+                          }
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
+
         {role === 'teacher' && activeTab === 'my-classes' && (() => {
           const myClasses = getTeacherClasses();
 
@@ -2537,11 +3549,30 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
         {role === 'teacher' && activeTab === 'student-list' && (
           <div>
             <div className="sa-schools-header-bar" style={{ marginBottom: '16px' }}>
-              <div className="sa-filter-segment">
-                <button className="sa-filter-tab active">
-                  {currentTeacherName} &bull; Assigned: {currentTeacherClass}
-                  <span className="sa-filter-count">{(data.students || []).filter((s) => isClassMatch(s.class, currentTeacherClass)).length}</span>
-                </button>
+              <div className="sa-filter-segment" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#475569' }}>Class:</span>
+                <select
+                  className="sa-filter-select"
+                  value={teacherSelectedClass || currentTeacherClass}
+                  onChange={(e) => setTeacherSelectedClass(e.target.value)}
+                  style={{ minWidth: '160px', fontWeight: 700, color: '#1e3a8a', padding: '5px 10px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                >
+                  {teacherClasses.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name} {c.teacher ? `(In-Charge: ${c.teacher})` : ''}
+                    </option>
+                  ))}
+                  {schoolClasses
+                    .filter((sc) => !teacherClasses.some((tc) => isClassMatch(tc.name, sc)))
+                    .map((sc) => (
+                      <option key={sc} value={sc}>
+                        {sc}
+                      </option>
+                    ))}
+                </select>
+                <span className="sa-filter-count" style={{ marginLeft: '4px' }}>
+                  {(data.students || []).filter((s) => isClassMatch(s.class, currentTeacherClass) || isClassMatch(s.class, teacherSelectedClass)).length} Students
+                </span>
               </div>
               <div className="sa-toolbar-right" style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <div className="sa-search-wrap">
@@ -2555,7 +3586,17 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                   />
                 </div>
 
-                
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleOpenTeacherAddStudent}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, background: '#1e3a8a', borderColor: '#1e3a8a', padding: '6px 14px' }}
+                  title="Enroll a new student to this class & allocate fees"
+                >
+                  <span style={{ fontSize: '1.1rem', fontWeight: 800 }}>+</span>
+                  Add Student
+                </button>
+
                 <input
                   type="file"
                   ref={excelFileInputRef}
@@ -2564,10 +3605,9 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                   onChange={handleStudentExcelUpload}
                 />
 
-                
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-outline btn-sm"
                   onClick={() => excelFileInputRef.current && excelFileInputRef.current.click()}
                   style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
                   title="Upload students list from Excel (.xlsx/.xls/.csv)"
@@ -2576,7 +3616,6 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                   Upload Excel (.XLSX)
                 </button>
 
-                
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
@@ -2652,12 +3691,44 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
         {role === 'teacher' && activeTab === 'attendance-management' && (
           <div>
             <div className="sa-schools-header-bar" style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-              <div className="sa-filter-segment">
+              <div className="sa-filter-segment" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <span style={{ fontWeight: 700, color: 'var(--color-primary)', fontSize: '0.92rem', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  Roll Call & Attendance Logging — {currentTeacherClass} ({currentTeacherName})
+                  Roll Call & Attendance Logging
                 </span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#ffffff', padding: '4px 10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569' }}>Class:</label>
+                  <select
+                    className="sa-filter-select"
+                    value={teacherSelectedClass || currentTeacherClass}
+                    onChange={(e) => setTeacherSelectedClass(e.target.value)}
+                    style={{ border: 'none', background: 'transparent', fontWeight: 700, color: '#1e3a8a', fontSize: '0.86rem', outline: 'none', cursor: 'pointer' }}
+                  >
+                    {teacherClasses.map((c) => (
+                      <option key={c.name} value={c.name}>
+                        {c.name} {c.teacher ? `(In-Charge: ${c.teacher})` : ''}
+                      </option>
+                    ))}
+                    {schoolClasses
+                      .filter((sc) => !teacherClasses.some((tc) => isClassMatch(tc.name, sc)))
+                      .map((sc) => (
+                        <option key={sc} value={sc}>
+                          {sc}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#ffffff', padding: '4px 10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569' }}>Date:</label>
+                  <input
+                    type="date"
+                    value={teacherAttendanceDate}
+                    onChange={(e) => setTeacherAttendanceDate(e.target.value)}
+                    max={new Date().toISOString().split('T')[0]}
+                    style={{ border: 'none', background: 'transparent', fontWeight: 700, color: '#1e3a8a', fontSize: '0.86rem', outline: 'none', cursor: 'pointer' }}
+                  />
+                </div>
               </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
@@ -2688,20 +3759,18 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                   type="button"
                   className="btn btn-primary btn-sm"
                   onClick={() => {
-                    const todayStr = new Date().toISOString().split('T')[0];
+                    const targetDateStr = teacherAttendanceDate || new Date().toISOString().split('T')[0];
                     const current = getPortalData();
                     if (!current.attendanceLogs) {
                       current.attendanceLogs = [];
                     }
 
-                    
                     const updatedLogs = current.attendanceLogs.filter(
-                      (l) => !(l.date === todayStr && isClassMatch(l.className, currentTeacherClass))
+                      (l) => !(l.date === targetDateStr && isClassMatch(l.className, currentTeacherClass))
                     );
 
-                    
                     const newLog = {
-                      date: todayStr,
+                      date: targetDateStr,
                       className: currentTeacherClass,
                       markedBy: currentTeacherName,
                       timestamp: new Date().toISOString(),
@@ -2710,11 +3779,10 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                     updatedLogs.unshift(newLog);
                     current.attendanceLogs = updatedLogs;
 
-                    
+                    const isToday = targetDateStr === new Date().toISOString().split('T')[0];
                     current.students = (current.students || []).map((st) => {
                       if (isClassMatch(st.class, currentTeacherClass) && rollCall[st.roll] !== undefined) {
                         const status = rollCall[st.roll];
-                        
                         const studentLogs = updatedLogs.filter((l) => isClassMatch(l.className, currentTeacherClass) && l.records && l.records[st.roll]);
                         const totalDays = studentLogs.length;
                         const presentDays = studentLogs.filter((l) => l.records[st.roll] === 'present').length;
@@ -2722,7 +3790,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                         return {
                           ...st,
                           attendance: `${pct}%`,
-                          todayStatus: status
+                          ...(isToday ? { todayStatus: status } : {})
                         };
                       }
                       return st;
@@ -2735,7 +3803,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                     const total = (data.students || []).filter((s) => isClassMatch(s.class, currentTeacherClass)).length;
                     setFeedback({
                       title: 'Attendance Saved & Synced',
-                      body: `Today's attendance (${todayStr}) successfully saved and updated across Student and Parent Dashboards.\n${presentCount} of ${total} students present (${Math.round((presentCount / (total || 1)) * 100)}%).`,
+                      body: `Attendance for ${currentTeacherClass} on ${targetDateStr} successfully recorded and synced to Principal Attendance Reports & Parent Dashboards.\n${presentCount} of ${total} students present (${Math.round((presentCount / (total || 1)) * 100)}%).`,
                     });
                   }}
                 >
@@ -2807,11 +3875,23 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
 
         {role === 'teacher' && activeTab === 'assignments' && (
           <div>
-            <div className="sa-schools-header-bar" style={{ marginBottom: '16px' }}>
-              <div className="sa-filter-segment">
-                <button className="sa-filter-tab active">
-                  All Assignments
+            <div className="sa-schools-header-bar" style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+              <div className="sa-filter-segment" style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  className={`sa-filter-tab ${teacherHomeworkTab === 'published' ? 'active' : ''}`}
+                  onClick={() => setTeacherHomeworkTab('published')}
+                >
+                  Published Homework Assignments
                   <span className="sa-filter-count">{data.assignments.length}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`sa-filter-tab ${teacherHomeworkTab === 'submissions' ? 'active' : ''}`}
+                  onClick={() => setTeacherHomeworkTab('submissions')}
+                >
+                  Student Submissions Received
+                  <span className="sa-filter-count">{(data.assignmentSubmissions || []).length}</span>
                 </button>
               </div>
               <div className="sa-toolbar-right" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -2820,119 +3900,312 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                   <input
                     type="text"
                     className="sa-search-input"
-                    placeholder="Search homework..."
+                    placeholder={teacherHomeworkTab === 'published' ? "Search homework..." : "Search student submissions..."}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => setIsHomeworkOpen(true)}
-                  style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-                  + Give Homework
-                </button>
+                {teacherHomeworkTab === 'published' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setIsHomeworkOpen(true)}
+                    style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                    + Give Homework
+                  </button>
+                )}
               </div>
             </div>
-            <div className="table-responsive">
-              <table className="sa-schools-table" id="assignments-table">
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Topic / Title</th>
-                    <th>Target Class</th>
-                    <th>Given Date</th>
-                    <th>End Date (Due)</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.assignments
-                    .filter(
-                      (hw) =>
-                        hw.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                        hw.grade.toLowerCase().includes(searchQuery.toLowerCase())
-                    )
-                    .map((hw) => (
-                      <tr key={hw.id}>
-                        <td data-label="ID"><strong>{hw.id}</strong></td>
-                        <td data-label="Topic / Title">
-                          <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{hw.title}</div>
-                          {hw.instructions && (
-                            <small style={{ color: '#64748b', display: 'block', maxWidth: '340px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {hw.instructions}
-                            </small>
-                          )}
-                          {hw.attachmentName && (
-                            <span style={{ fontSize: '0.75rem', color: '#047857', display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
-                               {hw.attachmentName}
+
+            {teacherHomeworkTab === 'published' ? (
+              <div className="table-responsive">
+                <table className="sa-schools-table" id="assignments-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Topic / Title</th>
+                      <th>Target Class</th>
+                      <th>Given Date</th>
+                      <th>End Date (Due)</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.assignments
+                      .filter(
+                        (hw) =>
+                          hw.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                          hw.grade.toLowerCase().includes(searchQuery.toLowerCase())
+                      )
+                      .map((hw) => (
+                        <tr key={hw.id}>
+                          <td data-label="ID"><strong>{hw.id}</strong></td>
+                          <td data-label="Topic / Title">
+                            <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{hw.title}</div>
+                            {hw.instructions && (
+                              <small style={{ color: '#64748b', display: 'block', maxWidth: '340px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {hw.instructions}
+                              </small>
+                            )}
+                            {hw.attachmentName && (
+                              <span style={{ fontSize: '0.75rem', color: '#047857', display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
+                                 {hw.attachmentName}
+                              </span>
+                            )}
+                          </td>
+                          <td data-label="Target Class"><span className="badge badge-info">{hw.grade}</span></td>
+                          <td data-label="Given Date">
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.85rem', color: '#475569', fontWeight: 500 }}>
+                               {hw.givenDate || hw.assignedDate || '2026-10-24'}
                             </span>
-                          )}
-                        </td>
-                        <td data-label="Target Class"><span className="badge badge-info">{hw.grade}</span></td>
-                        <td data-label="Given Date">
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.85rem', color: '#475569', fontWeight: 500 }}>
-                             {hw.givenDate || hw.assignedDate || '2026-10-24'}
-                          </span>
-                        </td>
-                        <td data-label="Due Date">
-                          <span className="badge badge-warning" style={{ fontSize: '0.82rem', padding: '4px 8px' }}>
-                            ⏳ {hw.due}
-                          </span>
-                        </td>
-                        <td data-label="Actions" className="sa-actions-cell" style={{ justifyContent: 'flex-end' }}>
-                          <button className="sa-tbl-action danger" onClick={() => handleDeleteHomework(hw.id)}>
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+                          <td data-label="Due Date">
+                            <span className="badge badge-warning" style={{ fontSize: '0.82rem', padding: '4px 8px' }}>
+                              ⏳ {hw.due}
+                            </span>
+                          </td>
+                          <td data-label="Actions" className="sa-actions-cell" style={{ justifyContent: 'flex-end' }}>
+                            <button className="sa-tbl-action danger" onClick={() => handleDeleteHomework(hw.id)}>
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="table-responsive">
+                {(() => {
+                  const subs = (data.assignmentSubmissions || []).filter((s) => {
+                    if (!searchQuery) return true;
+                    const q = searchQuery.toLowerCase();
+                    return (
+                      (s.studentName && s.studentName.toLowerCase().includes(q)) ||
+                      (s.studentRoll && s.studentRoll.toLowerCase().includes(q)) ||
+                      (s.assignmentTitle && s.assignmentTitle.toLowerCase().includes(q)) ||
+                      (s.subject && s.subject.toLowerCase().includes(q)) ||
+                      (s.studentClass && s.studentClass.toLowerCase().includes(q))
+                    );
+                  });
+
+                  if (subs.length === 0) {
+                    return (
+                      <div className="portal-card" style={{ textAlign: 'center', padding: '40px 20px', color: '#64748b' }}>
+                        <div style={{ fontSize: '2.5rem', marginBottom: '8px' }}>📝</div>
+                        <h4>No Student Submissions Yet</h4>
+                        <p style={{ margin: 0, fontSize: '0.88rem' }}>When students upload homework answers from their dashboard, they will appear here for grading and evaluation.</p>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <table className="sa-schools-table">
+                      <thead>
+                        <tr>
+                          <th>Student / Roll</th>
+                          <th>Class</th>
+                          <th>Assignment & Subject</th>
+                          <th>Submission Date</th>
+                          <th>Solution Document</th>
+                          <th>Status & Grade</th>
+                          <th style={{ textAlign: 'right' }}>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {subs.map((sub) => {
+                          const isReviewed = sub.status === 'Reviewed';
+                          return (
+                            <tr key={sub.id}>
+                              <td data-label="Student / Roll">
+                                <div style={{ fontWeight: 700, color: '#1e3a8a' }}>{sub.studentName}</div>
+                                <div style={{ fontSize: '0.78rem', color: '#64748b' }}>Roll: {sub.studentRoll}</div>
+                              </td>
+                              <td data-label="Class">
+                                <span className="badge badge-info">{sub.studentClass}</span>
+                              </td>
+                              <td data-label="Assignment & Subject">
+                                <div style={{ fontWeight: 600, color: '#1e293b' }}>{sub.assignmentTitle}</div>
+                                <div style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 600 }}>{sub.subject}</div>
+                                {sub.studentNotes && (
+                                  <small style={{ color: '#64748b', display: 'block', maxWidth: '280px', marginTop: '2px', fontStyle: 'italic' }}>
+                                    "{sub.studentNotes}"
+                                  </small>
+                                )}
+                              </td>
+                              <td data-label="Submission Date">
+                                <span style={{ fontSize: '0.82rem', color: '#475569', fontWeight: 500 }}>
+                                  {sub.submittedDate}
+                                </span>
+                              </td>
+                              <td data-label="Solution Document">
+                                <span className="badge badge-success" style={{ fontSize: '0.78rem', padding: '4px 8px' }}>
+                                  📄 {sub.fileName || 'Solution.pdf'}
+                                </span>
+                              </td>
+                              <td data-label="Status & Grade">
+                                <span className={`badge ${isReviewed ? 'badge-success' : 'badge-warning'}`} style={{ fontSize: '0.78rem' }}>
+                                  {isReviewed ? `✓ ${sub.grade || 'Reviewed'}` : '⏳ Pending Review'}
+                                </span>
+                                {sub.teacherRemarks && (
+                                  <div style={{ fontSize: '0.75rem', color: '#047857', marginTop: '3px' }}>
+                                    Remarks: {sub.teacherRemarks}
+                                  </div>
+                                )}
+                              </td>
+                              <td data-label="Action" style={{ textAlign: 'right' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => {
+                                    setReviewSubmissionModal(sub);
+                                    setReviewGradeInput(sub.grade && sub.grade !== 'Pending Evaluation' ? sub.grade : 'Grade A+ (95%)');
+                                    setReviewRemarksInput(sub.teacherRemarks || 'Well done! Clear answers and good working.');
+                                  }}
+                                  style={{ padding: '4px 12px', fontSize: '0.78rem', fontWeight: 600 }}
+                                >
+                                  {isReviewed ? '✏️ Edit Grade' : '✓ Grade & Review'}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  );
+                })()}
+              </div>
+            )}
           </div>
         )}
 
-        {(role === 'teacher' || role === 'student') && (activeTab === 'study-materials' || activeTab === 'download-materials') && (() => {
+        {(role === 'teacher' || role === 'student' || role === 'parent') && (activeTab === 'study-materials' || activeTab === 'download-materials') && (() => {
           const materials = data.studyMaterials || [];
-          const filteredMaterials = materials.filter((m) => {
-            if (role === 'student') {
-              return m.grade === 'Grade 10-A' || m.grade === 'All Grades';
+          const studentClass = activeStudentRecord?.class || user?.class || 'Grade 10-A';
+          let filteredMaterials = materials.filter((m) => {
+            if (role === 'student' || role === 'parent') {
+              return isClassMatch(m.grade, studentClass) || m.grade === 'All Grades' || !m.grade;
             }
             return true;
           });
 
+          // Distinct subjects for student filter
+          const availableSubjects = Array.from(
+            new Set(
+              materials
+                .filter((m) => isClassMatch(m.grade, studentClass) || m.grade === 'All Grades' || !m.grade)
+                .map((m) => m.subject)
+                .filter(Boolean)
+            )
+          );
+
+          if (role === 'student' || role === 'parent') {
+            if (studentMaterialSubjectFilter && studentMaterialSubjectFilter !== 'All') {
+              filteredMaterials = filteredMaterials.filter((m) => m.subject && m.subject.toLowerCase() === studentMaterialSubjectFilter.toLowerCase());
+            }
+            if (studentMaterialSearchQuery.trim()) {
+              const q = studentMaterialSearchQuery.trim().toLowerCase();
+              filteredMaterials = filteredMaterials.filter((m) =>
+                (m.title && m.title.toLowerCase().includes(q)) ||
+                (m.description && m.description.toLowerCase().includes(q)) ||
+                (m.subject && m.subject.toLowerCase().includes(q)) ||
+                (m.fileName && m.fileName.toLowerCase().includes(q)) ||
+                (m.uploadedBy && m.uploadedBy.toLowerCase().includes(q))
+              );
+            }
+          }
+
           return (
             <div>
-              <div className="sa-schools-header-bar" style={{ marginBottom: '16px' }}>
-                <div className="sa-filter-segment">
-                  <button className="sa-filter-tab active">
-                    {role === 'teacher' ? 'All Uploaded Study Materials' : 'Available Course Materials'}
-                    <span className="sa-filter-count">{filteredMaterials.length}</span>
-                  </button>
+              {/* Header bar */}
+              <div className="portal-card" style={{ marginBottom: '16px', borderLeftColor: 'var(--color-primary)', padding: '18px 22px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
+                  <div>
+                    <h3 style={{ margin: '0 0 4px 0', color: 'var(--color-primary)', fontSize: '1.25rem', fontWeight: 800 }}>
+                      {role === 'teacher' ? 'Faculty Study Notes & Course Materials' : `Course Materials & Study Resources — ${studentClass}`}
+                    </h3>
+                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.86rem' }}>
+                      {role === 'teacher'
+                        ? 'Upload and manage textbook summaries, formula cheat sheets, and question banks for student revision.'
+                        : `Access and download notes, worksheets, and syllabus resources published by your subject teachers for ${studentClass}.`}
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <span className="badge badge-success" style={{ fontSize: '0.82rem', padding: '6px 12px', fontWeight: 700 }}>
+                      🟢 Live Synced with Faculty
+                    </span>
+                    <span className="badge badge-info" style={{ fontSize: '0.82rem', padding: '6px 12px', fontWeight: 700 }}>
+                      {filteredMaterials.length} Documents Available
+                    </span>
+                    {role === 'teacher' && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => setIsMaterialModalOpen(true)}
+                        style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 16px', fontWeight: 700 }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                        + Upload Study Material
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {role === 'teacher' && (
-                  <div className="sa-toolbar-right">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => setIsMaterialModalOpen(true)}
-                      style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-                      + Upload Study Material
-                    </button>
+
+                {/* Filter and search row for students */}
+                {(role === 'student' || role === 'parent') && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', marginTop: '16px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1e3a8a' }}>Filter Subject:</span>
+                      <select
+                        value={studentMaterialSubjectFilter}
+                        onChange={(e) => setStudentMaterialSubjectFilter(e.target.value)}
+                        style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem', background: '#ffffff', color: '#1e293b', fontWeight: 600 }}
+                      >
+                        <option value="All">All Subjects ({materials.filter((m) => isClassMatch(m.grade, studentClass) || m.grade === 'All Grades' || !m.grade).length})</option>
+                        {availableSubjects.map((sub) => (
+                          <option key={sub} value={sub}>{sub}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div style={{ flex: 1, minWidth: '240px' }}>
+                      <input
+                        type="text"
+                        placeholder="Search document title, topic, or instructor name..."
+                        value={studentMaterialSearchQuery}
+                        onChange={(e) => setStudentMaterialSearchQuery(e.target.value)}
+                        style={{ width: '100%', padding: '6px 14px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }}
+                      />
+                    </div>
+
+                    {(studentMaterialSubjectFilter !== 'All' || studentMaterialSearchQuery.trim()) && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => {
+                          setStudentMaterialSubjectFilter('All');
+                          setStudentMaterialSearchQuery('');
+                        }}
+                        style={{ padding: '5px 12px', fontSize: '0.78rem' }}
+                      >
+                        ✕ Clear Filter
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
 
               {filteredMaterials.length === 0 ? (
-                <div className="portal-card" style={{ textAlign: 'center', padding: '40px 20px', color: '#64748b' }}>
-                  <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ margin: '0 auto 12px auto', color: '#94a3b8' }}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /></svg>
-                  <h4>No Study Materials Uploaded Yet</h4>
-                  <p style={{ margin: 0, fontSize: '0.9rem' }}>Teachers can upload handouts, formulas, and revision documents here.</p>
+                <div className="portal-card" style={{ textAlign: 'center', padding: '48px 20px', color: '#64748b', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
+                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ margin: '0 auto 12px auto', color: '#94a3b8' }}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /></svg>
+                  <h4 style={{ margin: '0 0 6px', color: '#1e293b' }}>No Study Materials Found</h4>
+                  <p style={{ margin: 0, fontSize: '0.9rem' }}>
+                    {role === 'teacher'
+                      ? 'Upload your first study note, formula guide, or exercise sheet using the button above.'
+                      : `No resources match the selected criteria for ${studentClass}. Any materials uploaded by your teachers will appear here in real time.`}
+                  </p>
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
@@ -3038,7 +4311,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
               fromDate: leaveForm.fromDate,
               toDate: leaveForm.toDate,
               reason: leaveForm.reason || 'Personal / Academic duty',
-              status: 'Approved',
+              status: 'Pending',
               type: leaveForm.leaveType,
               substituteTeacher: leaveForm.substituteTeacher,
               contact: leaveForm.contactDuringLeave,
@@ -3050,14 +4323,6 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
 
             const pData = getPortalData() || {};
             pData.staffLeaves = updatedLeaves;
-            if (pData.teachers && Array.isArray(pData.teachers)) {
-              pData.teachers = pData.teachers.map((t) => {
-                if (t.name === currentTeacherName || (currentTeacherName && t.name.toLowerCase().includes(currentTeacherName.toLowerCase().replace(/^(dr|mr|mrs|ms)\.?\s+/i, '')))) {
-                  return { ...t, status: 'On Leave' };
-                }
-                return t;
-              });
-            }
             savePortalData(pData);
             setData({ ...pData });
 
@@ -3317,7 +4582,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                               style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontWeight: 600 }}
                             >
                               <option value="Dr. Anandhi Rajan (Physics)">Dr. Anandhi Rajan (Physics)</option>
-                              <option value="Mr. Anand Narayanan (Physics)">Mr. Anand Narayanan (Physics)</option>
+                              <option value="Mr. Vijay Ananth (Computer Science)">Mr. Vijay Ananth (Computer Science)</option>
                               <option value="Mrs. Selvi Murugan (Chemistry)">Mrs. Selvi Murugan (Chemistry)</option>
                               <option value="Mr. Ramanathan K. (Computer)">Mr. Ramanathan K. (Computer)</option>
                               <option value="Mrs. Jayanthi S. (English)">Mrs. Jayanthi S. (English)</option>
@@ -3416,105 +4681,259 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
           );
         })()}
 
-        {['teacher', 'staff', 'nonteaching'].includes(role) && (activeTab === 'timetable' || activeTab === 'view-timetable') && (
-          <div>
-            <div className="portal-card" style={{ marginBottom: '20px', borderLeftColor: 'var(--color-primary)', padding: '16px 20px', background: '#ffffff', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-                <div>
-                  <h3 style={{ color: 'var(--color-primary)', margin: '0 0 4px 0', fontSize: '1.25rem', fontWeight: 800 }}>
-                    Weekly Timetable &mdash; {currentTeacherName}
-                  </h3>
-                  <p style={{ margin: 0, fontSize: '0.88rem', color: '#64748b' }}>
-                    {activeTeacherRecord?.subject ? <>Department: <strong>{activeTeacherRecord.subject}</strong> &bull; </> : null}
-                    {activeTeacherRecord?.class ? <>Assigned Class: <strong>{activeTeacherRecord.class}</strong> &bull; </> : null}
-                    Role: <span className="badge badge-primary" style={{ textTransform: 'uppercase', fontSize: '0.72rem', padding: '2px 8px' }}>{role}</span>
-                  </p>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span className={`badge ${teacherSlots.length > 0 ? 'badge-success' : 'badge-warning'}`} style={{ fontSize: '0.85rem', padding: '6px 12px', fontWeight: 700 }}>
-                    {teacherSlots.length > 0 ? `✓ ${teacherSlots.length} Active Teaching Periods` : 'No Periods Assigned Yet'}
-                  </span>
-                </div>
-              </div>
-            </div>
+        {['teacher', 'staff', 'nonteaching'].includes(role) && (activeTab === 'timetable' || activeTab === 'view-timetable') && (() => {
+          const classList = (data.classes && data.classes.length > 0) ? data.classes : [];
+          const activeClassSelection = teacherTimetableClass || currentTeacherClass || (classList[0] ? classList[0].name : 'Grade 10-A');
+          const selectedClassObj = classList.find((c) => isClassMatch(c.name, activeClassSelection)) || classList[0] || { name: activeClassSelection, room: 'A-102', teacher: currentTeacherName, strength: 38 };
 
-            {teacherSlots.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '48px 24px', background: '#f8fafc', borderRadius: '14px', border: '2px dashed #cbd5e1', margin: '10px 0' }}>
-                <div style={{ fontSize: '2.8rem', marginBottom: '12px' }}>📅</div>
-                <h4 style={{ margin: '0 0 8px 0', color: '#1e3a8a', fontWeight: 800, fontSize: '1.15rem' }}>
-                  No Timetable Periods Currently Assigned for {currentTeacherName}
-                </h4>
-                <p style={{ margin: 0, color: '#64748b', fontSize: '0.92rem', maxWidth: '580px', marginInline: 'auto' }}>
-                  When School Administrator assigns classroom periods under <strong>School Admin &gt; Academic Management &gt; Class Timetable</strong> to <em>{currentTeacherName}</em>, they will instantly appear live here in real time.
-                </p>
-              </div>
-            ) : (
-              <div className="table-responsive" style={{ background: '#ffffff', borderRadius: '12px', boxShadow: '0 2px 10px rgba(0,0,0,0.05)', overflow: 'hidden' }}>
-                <table className="timetable-grid" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center' }}>
-                  <thead>
-                    <tr style={{ background: '#f8fafc', borderBottom: '2px solid rgba(30,58,138,0.12)' }}>
-                      <th style={{ padding: '12px 14px', minWidth: '130px', textAlign: 'left', fontWeight: 800, color: '#1e3a8a' }}>Time / Period</th>
-                      {days.map((d) => (
-                        <th key={d} style={{ padding: '12px 14px', minWidth: '110px', fontWeight: 800, color: '#1e3a8a' }}>{d}</th>
+          return (
+            <div>
+              {/* Header Mode Toggle Strip */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px', marginBottom: '20px' }}>
+                <div style={{ display: 'flex', gap: '8px', background: '#e2e8f0', padding: '5px', borderRadius: '12px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setTeacherTimetableMode('personal')}
+                    style={{
+                      padding: '8px 20px',
+                      borderRadius: '8px',
+                      fontWeight: 800,
+                      fontSize: '0.9rem',
+                      background: teacherTimetableMode === 'personal' ? 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)' : 'transparent',
+                      color: teacherTimetableMode === 'personal' ? '#ffffff' : '#475569',
+                      boxShadow: teacherTimetableMode === 'personal' ? '0 2px 8px rgba(37,99,235,0.25)' : 'none',
+                      border: 'none',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    👨‍🏫 My Teaching Schedule (My Timetable)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTeacherTimetableMode('classroom')}
+                    style={{
+                      padding: '8px 20px',
+                      borderRadius: '8px',
+                      fontWeight: 800,
+                      fontSize: '0.9rem',
+                      background: teacherTimetableMode === 'classroom' ? 'linear-gradient(135deg, #059669 0%, #10b981 100%)' : 'transparent',
+                      color: teacherTimetableMode === 'classroom' ? '#ffffff' : '#475569',
+                      boxShadow: teacherTimetableMode === 'classroom' ? '0 2px 8px rgba(16,185,129,0.25)' : 'none',
+                      border: 'none',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🏫 Classroom Timetable (Class Timetable)
+                  </button>
+                </div>
+
+                {teacherTimetableMode === 'classroom' && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <label style={{ fontWeight: 800, fontSize: '0.9rem', color: '#065f46' }}>Select Class Timetable:</label>
+                    <select
+                      value={activeClassSelection}
+                      onChange={(e) => setTeacherTimetableClass(e.target.value)}
+                      style={{ padding: '8px 16px', borderRadius: '8px', border: '2px solid #059669', fontWeight: 800, color: '#065f46', background: '#ecfdf5', cursor: 'pointer' }}
+                    >
+                      {classList.map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.name} {isStaffMatch(c.teacher, currentTeacherName) ? '⭐ (Your Mentored Class)' : `(${c.teacher})`}
+                        </option>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {periods.map((p) => (
-                      <tr key={p.period} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td data-label="Period" style={{ padding: '12px 14px', textAlign: 'left', fontWeight: 700, color: 'var(--color-primary)', background: '#fafbfc' }}>
-                          <div style={{ fontSize: '0.92rem' }}>Period {p.period}</div>
-                          <div style={{ fontSize: '0.74rem', fontWeight: 500, color: '#64748b', marginTop: '2px' }}>{p.time}</div>
-                        </td>
-                        {days.map((day) => {
-                          const slot = teacherSlots.find((s) => {
-                            const slotDay = (s.day || '').toLowerCase();
-                            const targetDay = day.toLowerCase();
-                            const dayMatches = slotDay === targetDay || slotDay.slice(0, 3) === targetDay.slice(0, 3);
-                            return dayMatches && parseInt(s.period) === p.period;
-                          });
-                          if (slot) {
-                            return (
-                              <td key={day} data-label={`${day} Period ${p.period}`} style={{ padding: '8px' }}>
-                                <div style={{ background: 'linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)', borderLeft: '3.5px solid #16a34a', padding: '10px 8px', borderRadius: '6px', textAlign: 'left', boxShadow: '0 2px 6px rgba(22, 163, 74, 0.12)' }}>
-                                  <div style={{ fontWeight: 800, color: '#14532d', fontSize: '0.88rem' }}>{slot.className}</div>
-                                  <div style={{ fontSize: '0.78rem', color: '#166534', fontWeight: 600, marginTop: '2px' }}>{slot.subject}</div>
-                                </div>
-                              </td>
-                            );
-                          } else {
-                            return (
-                              <td key={day} data-label={`${day} Period ${p.period}`} style={{ padding: '8px' }}>
-                                <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', padding: '10px 8px', borderRadius: '6px', textAlign: 'center', color: '#94a3b8', fontSize: '0.76rem', fontWeight: 500 }}>
-                                  <em>Free Period</em>
-                                </div>
-                              </td>
-                            );
-                          }
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </select>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        )}
 
-        
-        
-        
+              {/* Mode 1: Personal Teaching Schedule */}
+              {teacherTimetableMode === 'personal' && (
+                <div>
+                  <div className="portal-card" style={{ marginBottom: '20px', borderLeftColor: 'var(--color-primary)', padding: '16px 20px', background: '#ffffff', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                      <div>
+                        <h3 style={{ color: 'var(--color-primary)', margin: '0 0 4px 0', fontSize: '1.25rem', fontWeight: 800 }}>
+                          My Teaching Schedule &mdash; {currentTeacherName}
+                        </h3>
+                        <p style={{ margin: 0, fontSize: '0.88rem', color: '#64748b' }}>
+                          {activeTeacherRecord?.subject ? <>Department: <strong>{activeTeacherRecord.subject}</strong> &bull; </> : null}
+                          {activeTeacherRecord?.class ? <>Class Teacher: <strong>{activeTeacherRecord.class}</strong> &bull; </> : null}
+                          Assigned by Principal Office &bull; Status: <span className="badge badge-success" style={{ marginLeft: '4px' }}>Active</span>
+                        </p>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <span className={`badge ${teacherSlots.length > 0 ? 'badge-success' : 'badge-warning'}`} style={{ fontSize: '0.85rem', padding: '6px 12px', fontWeight: 700 }}>
+                          {teacherSlots.length > 0 ? `✓ ${teacherSlots.length} Active Teaching Periods` : 'No Periods Assigned Yet'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {teacherSlots.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '48px 24px', background: '#f8fafc', borderRadius: '14px', border: '2px dashed #cbd5e1', margin: '10px 0' }}>
+                      <div style={{ fontSize: '2.8rem', marginBottom: '12px' }}>📅</div>
+                      <h4 style={{ margin: '0 0 8px 0', color: '#1e3a8a', fontWeight: 800, fontSize: '1.15rem' }}>
+                        No Teaching Periods Currently Assigned for {currentTeacherName}
+                      </h4>
+                      <p style={{ margin: 0, color: '#64748b', fontSize: '0.92rem', maxWidth: '580px', marginInline: 'auto' }}>
+                        When the Principal or School Administrator assigns classroom periods to <em>{currentTeacherName}</em>, they will automatically appear live here in real time.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="table-responsive" style={{ background: '#ffffff', borderRadius: '12px', boxShadow: '0 2px 10px rgba(0,0,0,0.05)', overflow: 'hidden' }}>
+                      <table className="timetable-grid" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center' }}>
+                        <thead>
+                          <tr style={{ background: '#f8fafc', borderBottom: '2px solid rgba(30,58,138,0.12)' }}>
+                            <th style={{ padding: '12px 14px', minWidth: '130px', textAlign: 'left', fontWeight: 800, color: '#1e3a8a' }}>Time / Period</th>
+                            {days.map((d) => (
+                              <th key={d} style={{ padding: '12px 14px', minWidth: '110px', fontWeight: 800, color: '#1e3a8a' }}>{d}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {periods.map((p) => (
+                            <tr key={p.period} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                              <td data-label="Period" style={{ padding: '12px 14px', textAlign: 'left', fontWeight: 700, color: 'var(--color-primary)', background: '#fafbfc' }}>
+                                <div style={{ fontSize: '0.92rem' }}>Period {p.period}</div>
+                                <div style={{ fontSize: '0.74rem', fontWeight: 500, color: '#64748b', marginTop: '2px' }}>{p.time}</div>
+                              </td>
+                              {days.map((day) => {
+                                const slot = teacherSlots.find((s) => {
+                                  const slotDay = (s.day || '').toLowerCase();
+                                  const targetDay = day.toLowerCase();
+                                  const dayMatches = slotDay === targetDay || slotDay.slice(0, 3) === targetDay.slice(0, 3);
+                                  return dayMatches && parseInt(s.period) === p.period;
+                                });
+                                if (slot) {
+                                  return (
+                                    <td key={day} data-label={`${day} Period ${p.period}`} style={{ padding: '8px' }}>
+                                      <div style={{ background: 'linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)', borderLeft: '3.5px solid #16a34a', padding: '10px 8px', borderRadius: '6px', textAlign: 'left', boxShadow: '0 2px 6px rgba(22, 163, 74, 0.12)' }}>
+                                        <div style={{ fontWeight: 800, color: '#14532d', fontSize: '0.88rem' }}>{slot.className}</div>
+                                        <div style={{ fontSize: '0.78rem', color: '#166534', fontWeight: 600, marginTop: '2px' }}>{slot.subject}</div>
+                                      </div>
+                                    </td>
+                                  );
+                                } else {
+                                  return (
+                                    <td key={day} data-label={`${day} Period ${p.period}`} style={{ padding: '8px' }}>
+                                      <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', padding: '10px 8px', borderRadius: '6px', textAlign: 'center', color: '#94a3b8', fontSize: '0.76rem', fontWeight: 500 }}>
+                                        <em>Free Period</em>
+                                      </div>
+                                    </td>
+                                  );
+                                }
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Mode 2: Classroom Schedule (Full class timetable) */}
+              {teacherTimetableMode === 'classroom' && (
+                <div>
+                  {/* Classroom Details Summary */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '14px 18px', marginBottom: '18px' }}>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#166534', fontWeight: 700, textTransform: 'uppercase' }}>Viewing Section</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#14532d', marginTop: '2px' }}>{selectedClassObj.name}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#166534', fontWeight: 700, textTransform: 'uppercase' }}>Class Mentor / Teacher</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+                        {selectedClassObj.teacher} {isStaffMatch(selectedClassObj.teacher, currentTeacherName) && <span className="badge badge-success" style={{ marginLeft: '6px' }}>You</span>}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#166534', fontWeight: 700, textTransform: 'uppercase' }}>Room Location</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>Room {selectedClassObj.room}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#166534', fontWeight: 700, textTransform: 'uppercase' }}>Classroom Strength</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: '#2563eb', marginTop: '2px' }}>{selectedClassObj.strength} Students Enrolled</div>
+                    </div>
+                  </div>
+
+                  {/* Complete Classroom Timetable Grid */}
+                  <div className="table-responsive" style={{ background: '#ffffff', borderRadius: '12px', boxShadow: '0 2px 10px rgba(0,0,0,0.05)', overflow: 'hidden', border: '1px solid #e2e8f0' }}>
+                    <table className="timetable-grid" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center' }}>
+                      <thead>
+                        <tr style={{ background: '#f8fafc', borderBottom: '2px solid rgba(16,185,129,0.2)' }}>
+                          <th style={{ padding: '12px 14px', minWidth: '130px', textAlign: 'left', fontWeight: 800, color: '#065f46' }}>Time / Period</th>
+                          {days.map((d) => (
+                            <th key={d} style={{ padding: '12px 14px', minWidth: '120px', fontWeight: 800, color: '#065f46' }}>{d}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {periods.map((p) => (
+                          <tr key={p.period} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td data-label="Period" style={{ padding: '12px 14px', textAlign: 'left', fontWeight: 700, color: '#065f46', background: '#fafbfc' }}>
+                              <div style={{ fontSize: '0.92rem' }}>Period {p.period}</div>
+                              <div style={{ fontSize: '0.74rem', fontWeight: 500, color: '#64748b', marginTop: '2px' }}>{p.time}</div>
+                            </td>
+                            {days.map((day) => {
+                              const slot = (data.classTimetables || []).find(
+                                (s) => isClassMatch(s.className, selectedClassObj.name) && s.day === day && parseInt(s.period) === p.period
+                              );
+
+                              if (slot) {
+                                const isMySlot = isStaffMatch(slot.teacherName, currentTeacherName);
+                                return (
+                                  <td key={day} data-label={`${day} Period ${p.period}`} style={{ padding: '8px' }}>
+                                    <div
+                                      style={{
+                                        background: isMySlot ? 'linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)' : 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                                        borderLeft: isMySlot ? '3.5px solid #16a34a' : '3.5px solid #2563eb',
+                                        padding: '10px 8px',
+                                        borderRadius: '6px',
+                                        textAlign: 'left',
+                                        boxShadow: '0 2px 6px rgba(0,0,0,0.05)'
+                                      }}
+                                    >
+                                      <div style={{ fontWeight: 800, color: isMySlot ? '#14532d' : '#1e3a8a', fontSize: '0.88rem' }}>
+                                        {slot.subject}
+                                      </div>
+                                      <div style={{ fontSize: '0.78rem', color: isMySlot ? '#166534' : '#2563eb', fontWeight: 700, marginTop: '2px' }}>
+                                        {isMySlot ? '⭐ You (Assigned)' : `👨‍🏫 ${slot.teacherName}`}
+                                      </div>
+                                    </div>
+                                  </td>
+                                );
+                              } else {
+                                return (
+                                  <td key={day} data-label={`${day} Period ${p.period}`} style={{ padding: '8px' }}>
+                                    <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', padding: '10px 8px', borderRadius: '6px', textAlign: 'center', color: '#94a3b8', fontSize: '0.76rem', fontWeight: 500 }}>
+                                      <em>Free Period</em>
+                                    </div>
+                                  </td>
+                                );
+                              }
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         {role === 'student' && activeTab === 'view-dashboard' && (() => {
           const studentRoll = currentStudentRoll;
           const currentStudent = activeStudentRecord || (data.students || []).find((s) => s.roll === studentRoll);
-          const studentClass = currentStudent?.class || 'Grade 10-A';
-          const studentHw = (data.assignments || []).filter((h) => h.grade === studentClass || h.grade === 'All Grades');
-          const upcomingExams = (data.exams || []).filter((x) => x.grade === studentClass || x.grade === 'All Grades');
+          const studentClass = currentStudent?.class || user?.class || 'Grade 10-A';
+          const studentHw = (data.assignments || []).filter((h) => isClassMatch(h.grade, studentClass) || h.grade === 'All Grades' || !h.grade);
+          const upcomingExams = (data.exams || []).filter((x) => isClassMatch(x.grade, studentClass) || x.grade === 'All Grades' || !x.grade);
 
-          const logs = (data.attendanceLogs || []).filter((l) => l.className === studentClass);
-          const studentLogs = logs.filter((l) => l.records && l.records[studentRoll]);
+          const logs = (data.attendanceLogs || []).filter((l) => isClassMatch(l.className, studentClass));
+          const studentLogs = logs.filter((l) => l.records && getStudentAttendanceStatus(l.records, studentRoll) !== undefined);
           const totalDays = studentLogs.length;
-          const presentDays = studentLogs.filter((l) => l.records[studentRoll] === 'present').length;
+          const presentDays = studentLogs.filter((l) => getStudentAttendanceStatus(l.records, studentRoll) === 'present').length;
           const dynamicRate = totalDays > 0 ? `${Math.round((presentDays / totalDays) * 100)}%` : (currentStudent?.attendance || '96%');
 
           return (
@@ -3606,7 +5025,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                       <span></span> Pending Homework & Assignments
                     </h3>
                     <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>
-                      Review assignments assigned to your class (Grade 10-A) and submit before the deadline.
+                      Review assignments assigned to your class ({studentClass}) and submit before the deadline.
                     </p>
                   </div>
                   {setActiveTab && (
@@ -3724,12 +5143,15 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
 
         {(role === 'student' || role === 'parent') && (activeTab === 'check-attendance' || activeTab === 'attendance-tracking') && (() => {
           const studentRoll = currentStudentRoll;
-          const currentStudent = activeStudentRecord || (data.students || []).find((s) => s.roll === studentRoll);
-          const studentClass = currentStudent?.class || 'Grade 10-A';
-          const logs = (data.attendanceLogs || []).filter((l) => l.className === studentClass);
-          const studentLogs = logs.filter((l) => l.records && l.records[studentRoll]);
+          const currentStudent = activeStudentRecord || (data.students || []).find((s) => s.roll === studentRoll || (s.roll && s.roll.toLowerCase() === String(studentRoll).toLowerCase()));
+          const studentClass = currentStudent?.class || user?.class || 'Grade 10-A';
+          const logs = (data.attendanceLogs || [])
+            .filter((l) => isClassMatch(l.className, studentClass))
+            .sort((a, b) => new Date(b.date || b.timestamp || 0) - new Date(a.date || a.timestamp || 0));
+
+          const studentLogs = logs.filter((l) => l.records && getStudentAttendanceStatus(l.records, studentRoll) !== undefined);
           const totalDays = studentLogs.length;
-          const presentDays = studentLogs.filter((l) => l.records[studentRoll] === 'present').length;
+          const presentDays = studentLogs.filter((l) => getStudentAttendanceStatus(l.records, studentRoll) === 'present').length;
           const absentDays = totalDays - presentDays;
           const attendancePercent = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : (parseInt(currentStudent?.attendance) || 96);
 
@@ -3743,11 +5165,14 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                        Student Attendance & Real-Time Tracking
                     </h3>
                     <p style={{ margin: 0, color: '#64748b', fontSize: '0.86rem' }}>
-                      Live records recorded and locked by Class Teacher ({studentClass}).
+                      Live records recorded and locked by Class Teacher ({studentClass}) &bull; Student: <strong style={{ color: '#1e293b' }}>{currentStudent?.name || user?.name || 'Student'}</strong> (Roll No: <strong>{studentRoll}</strong>)
                     </p>
                   </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <span className="badge badge-success" style={{ fontSize: '0.85rem', padding: '6px 12px' }}>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <span className="badge badge-info" style={{ fontSize: '0.82rem', padding: '6px 12px', fontWeight: 700 }}>
+                      🟢 Live Biometric & Roll-Call Synced
+                    </span>
+                    <span className="badge badge-success" style={{ fontSize: '0.85rem', padding: '6px 12px', fontWeight: 700 }}>
                       ✓ Overall: {attendancePercent}%
                     </span>
                   </div>
@@ -3775,11 +5200,11 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                   <h4 style={{ margin: 0, color: '#0f172a', fontSize: '1.05rem' }}>
                      Daily Attendance History & Staff Sign-off
                   </h4>
-                  <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Showing all verified dates</span>
+                  <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Showing all verified dates for {studentClass}</span>
                 </div>
 
                 {logs.length === 0 ? (
-                  <p style={{ color: '#64748b', textAlign: 'center', padding: '20px' }}>No attendance records logged yet.</p>
+                  <p style={{ color: '#64748b', textAlign: 'center', padding: '20px' }}>No attendance records logged yet for {studentClass}.</p>
                 ) : (
                   <div className="table-responsive">
                     <table className="sa-schools-table" style={{ width: '100%' }}>
@@ -3794,7 +5219,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                       </thead>
                       <tbody>
                         {logs.map((log, idx) => {
-                          const status = log.records?.[studentRoll] || 'present';
+                          const status = getStudentAttendanceStatus(log.records, studentRoll) || 'present';
                           const isPresent = status === 'present';
                           return (
                             <tr key={idx} style={{ background: idx === 0 ? 'rgba(59, 130, 246, 0.03)' : 'transparent' }}>
@@ -3807,7 +5232,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                                 )}
                               </td>
                               <td data-label="Class">{log.className}</td>
-                              <td data-label="Teacher / Staff">{log.markedBy || 'Mrs. Priya Krishnan'}</td>
+                              <td data-label="Teacher / Staff">{log.markedBy || 'Class Teacher'}</td>
                               <td data-label="Status">
                                 <span
                                   className={`badge ${isPresent ? 'badge-success' : 'badge-danger'}`}
@@ -3838,197 +5263,480 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
           );
         })()}
 
-        {role === 'student' && activeTab === 'view-timetable' && (() => {
-          const studentClass = activeStudentRecord?.class || user?.class || 'Grade 10-A';
+        {(role === 'student' || role === 'parent') && (activeTab === 'view-timetable' || activeTab === 'timetable') && (() => {
+          const studentRoll = currentStudentRoll;
+          const currentStudent = activeStudentRecord || (data.students || []).find((s) => s.roll === studentRoll || (s.roll && s.roll.toLowerCase() === String(studentRoll).toLowerCase()));
+          const studentClass = currentStudent?.class || user?.class || 'Grade 10-A';
+          const classList = (data.classes && data.classes.length > 0) ? data.classes : [];
+          const matchedClassObj = classList.find((c) => isClassMatch(c.name, studentClass));
+          const assignedClassTeacher = matchedClassObj?.teacher || 'Class Teacher';
+          const classRoom = matchedClassObj?.room || 'Room 102';
+
+          const classTimetableSlots = (data.classTimetables || []).filter((s) => isClassMatch(s.className, studentClass));
+          const totalAssignedSlots = classTimetableSlots.length;
+
           return (
-          <div className="table-responsive">
-            <div style={{ marginBottom: '12px', fontWeight: 700, color: '#1e3a8a', fontSize: '1rem' }}>
-              Weekly Class Schedule &mdash; {studentClass} ({activeStudentRecord?.name || user?.name || 'Student'})
-            </div>
-            <table className="timetable-grid" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center' }}>
-              <thead>
-                <tr style={{ background: 'var(--color-bg-light)', borderBottom: '2px solid rgba(30,58,138,0.15)' }}>
-                  <th style={{ padding: '10px', minWidth: '120px', textAlign: 'left' }}>Time / Period</th>
-                  {days.map((d) => (
-                    <th key={d} style={{ padding: '10px', minWidth: '110px' }}>{d}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {periods.map((p) => (
-                  <tr key={p.period} style={{ borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
-                    <td data-label="Period" style={{ padding: '10px', textAlign: 'left', fontWeight: 700, color: 'var(--color-primary)', background: 'rgba(30,58,138,0.02)' }}>
-                      <div>Period {p.period}</div>
-                      <div style={{ fontSize: '0.72rem', fontWeight: 'normal', color: 'var(--color-text-light)' }}>{p.time}</div>
-                    </td>
-                    {days.map((day) => {
-                      const fallbackByPeriod = {
-                        1: { subject: 'Mathematics', teacher: 'Faculty Dept' },
-                        2: { subject: 'Science / Physics', teacher: 'Science Faculty' },
-                        3: { subject: 'English Language', teacher: 'Language Dept' },
-                        4: { subject: 'Social Studies', teacher: 'Humanities Dept' },
-                        5: { subject: 'Computer & Lab', teacher: 'IT Faculty' }
-                      };
-                      const foundSlot = (data.classTimetables || []).find((s) => (s.className === studentClass || (s.className && s.className.toLowerCase().includes(studentClass.toLowerCase()))) && s.day === day && parseInt(s.period) === p.period);
-                      const slot = foundSlot || fallbackByPeriod[p.period];
-                      return (
-                        <td key={day} style={{ padding: '6px' }}>
-                          {slot ? (
-                            <div style={{ background: 'rgba(37,99,235,0.08)', borderLeft: '3px solid var(--color-primary)', padding: '8px 6px', borderRadius: '4px', textAlign: 'left' }}>
-                              <div style={{ fontWeight: 700, color: 'var(--color-primary)', fontSize: '0.82rem' }}>{slot.subject}</div>
-                              <div style={{ fontSize: '0.75rem', color: '#475569' }}>{slot.teacherName}</div>
-                            </div>
-                          ) : (
-                            <div style={{ background: 'rgba(0,0,0,0.02)', border: '1px dashed rgba(0,0,0,0.08)', padding: '8px 6px', borderRadius: '4px', textAlign: 'center', color: '#94a3b8', fontSize: '0.75rem' }}>
-                              <em>Study Hall</em>
-                            </div>
-                          )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="portal-card" style={{ margin: 0, borderLeftColor: 'var(--color-primary)', padding: '18px 22px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                  <div>
+                    <h3 style={{ margin: '0 0 4px 0', color: 'var(--color-primary)', fontSize: '1.25rem', fontWeight: 800 }}>
+                      Weekly Class Schedule &mdash; {studentClass}
+                    </h3>
+                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.86rem' }}>
+                      Live schedule published by School Principal &bull; Class Incharge: <strong style={{ color: '#1e293b' }}>{assignedClassTeacher}</strong> &bull; Room: <strong>{classRoom}</strong> &bull; Enrolled: <strong>{currentStudent?.name || user?.name || 'Student'}</strong>
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <span className="badge badge-success" style={{ fontSize: '0.82rem', padding: '6px 12px', fontWeight: 700 }}>
+                      🟢 Live Synced with Principal Timetable
+                    </span>
+                    <span className="badge badge-info" style={{ fontSize: '0.82rem', padding: '6px 12px', fontWeight: 700 }}>
+                      {totalAssignedSlots} Assigned Periods / Week
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="table-responsive" style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+                <table className="timetable-grid" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center' }}>
+                  <thead>
+                    <tr style={{ background: 'var(--color-bg-light)', borderBottom: '2px solid rgba(30,58,138,0.15)' }}>
+                      <th style={{ padding: '12px', minWidth: '120px', textAlign: 'left' }}>Time / Period</th>
+                      {days.map((d) => (
+                        <th key={d} style={{ padding: '12px', minWidth: '110px' }}>{d}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {periods.map((p) => (
+                      <tr key={p.period} style={{ borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
+                        <td data-label="Period" style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: 'var(--color-primary)', background: 'rgba(30,58,138,0.02)' }}>
+                          <div>Period {p.period}</div>
+                          <div style={{ fontSize: '0.72rem', fontWeight: 'normal', color: 'var(--color-text-light)' }}>{p.time}</div>
                         </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        {days.map((day) => {
+                          const slot = classTimetableSlots.find((s) => s.day === day && parseInt(s.period) === p.period);
+                          return (
+                            <td key={day} style={{ padding: '6px' }}>
+                              {slot ? (
+                                <div style={{
+                                  background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                                  borderLeft: '4px solid #2563eb',
+                                  padding: '10px 8px',
+                                  borderRadius: '8px',
+                                  textAlign: 'left',
+                                  boxShadow: '0 1px 3px rgba(37,99,235,0.08)'
+                                }}>
+                                  <div style={{ fontWeight: 800, color: '#1e3a8a', fontSize: '0.84rem' }}>{slot.subject}</div>
+                                  <div style={{ fontSize: '0.75rem', color: '#2563eb', fontWeight: 600, marginTop: '3px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    <span>👨‍🏫</span> {slot.teacherName || 'Faculty Instructor'}
+                                  </div>
+                                </div>
+                              ) : (
+                                <div style={{
+                                  background: '#f8fafc',
+                                  border: '1px dashed #cbd5e1',
+                                  padding: '10px 8px',
+                                  borderRadius: '8px',
+                                  textAlign: 'center',
+                                  color: '#94a3b8',
+                                  fontSize: '0.75rem',
+                                  fontStyle: 'italic'
+                                }}>
+                                  Free Period / Self Study
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           );
         })()}
 
-        {role === 'student' && activeTab === 'submit-assignments' && (
-          <div className="wizard-form-box" style={{ maxWidth: '680px', margin: '0 auto', background: 'var(--color-bg-white)', borderRadius: 'var(--radius-md)', padding: '24px', boxShadow: 'var(--shadow-sm)', border: '1px solid #e2e8f0' }}>
-            <div className="wizard-header-strip">
-              <div className="wizard-header-icon" style={{ background: 'rgba(30, 58, 138, 0.08)', color: 'var(--color-primary)' }}>
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
+        {role === 'student' && activeTab === 'submit-assignments' && (() => {
+          const studentClass = activeStudentRecord?.class || user?.class || 'Grade 10-A';
+          const studentHw = (data.assignments || []).filter((h) => isClassMatch(h.grade, studentClass) || h.grade === 'All Grades' || !h.grade);
+          const studentRoll = currentStudentRoll;
+          const mySubmissions = (data.assignmentSubmissions || []).filter(
+            (s) => s.studentRoll === studentRoll || (s.studentRoll && s.studentRoll.toLowerCase() === String(studentRoll).toLowerCase())
+          );
+
+          const activeHwId = submissionForm.assignmentId || (studentHw[0] ? studentHw[0].id : '');
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+              <div className="wizard-form-box" style={{ maxWidth: '720px', width: '100%', margin: '0 auto', background: 'var(--color-bg-white)', borderRadius: 'var(--radius-md)', padding: '24px', boxShadow: 'var(--shadow-sm)', border: '1px solid #e2e8f0' }}>
+                <div className="wizard-header-strip">
+                  <div className="wizard-header-icon" style={{ background: 'rgba(30, 58, 138, 0.08)', color: 'var(--color-primary)' }}>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
+                  </div>
+                  <div className="wizard-header-titles">
+                    <h4>Submit Student Assignment Solution</h4>
+                    <p>Upload your completed exercise docs, homework solution files, or projects for evaluation by your class teachers ({studentClass}).</p>
+                  </div>
+                </div>
+                <form onSubmit={handleStudentSubmitAssignment}>
+                  <div className="wizard-grid-2">
+                    <div className="wizard-field span-2">
+                      <label>Select Assignment / Subject <span className="req">*</span></label>
+                      <select
+                        required
+                        value={activeHwId}
+                        onChange={(e) => setSubmissionForm({ ...submissionForm, assignmentId: e.target.value })}
+                        style={{ padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: 600, color: '#1e3a8a' }}
+                      >
+                        {studentHw && studentHw.length > 0 ? (
+                          studentHw.map((hw) => {
+                            const isSubmitted = mySubmissions.some((s) => s.assignmentId === hw.id);
+                            return (
+                              <option key={hw.id} value={hw.id}>
+                                {hw.subject ? `${hw.subject} — ` : ''}{hw.title} (Due: {hw.due}) {isSubmitted ? '✓ [Submitted]' : '⏳ [Pending]'}
+                              </option>
+                            );
+                          })
+                        ) : (
+                          <option value="HW01">General Assignment Submission</option>
+                        )}
+                      </select>
+                    </div>
+
+                    <div className="wizard-field span-2">
+                      <label>Upload Document / Solution File <span className="req">*</span></label>
+                      <input
+                        type="file"
+                        ref={submissionFileInputRef}
+                        required={!submissionForm.fileName}
+                        onChange={(e) => {
+                          const file = e.target.files && e.target.files[0];
+                          if (file) {
+                            const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+                            setSubmissionForm({
+                              ...submissionForm,
+                              fileName: file.name,
+                              fileSize: `${sizeMb} MB`,
+                              fileType: file.name.split('.').pop().toUpperCase()
+                            });
+                          }
+                        }}
+                        style={{ padding: '10px', border: '2px dashed #cbd5e1', background: '#f8fafc', borderRadius: '8px', width: '100%' }}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
+                        <small style={{ color: '#64748b', fontSize: '0.78rem' }}>Accepted formats: PDF, DOCX, JPG, PNG (Max size: 15MB)</small>
+                        {submissionForm.fileName && (
+                          <span className="badge badge-success" style={{ fontSize: '0.75rem' }}>
+                            Selected: {submissionForm.fileName} ({submissionForm.fileSize})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="wizard-field span-2">
+                      <label>Student Notes / Working Details (Optional)</label>
+                      <textarea
+                        rows="3"
+                        placeholder="Add any notes, step numbers completed, or questions for your subject teacher..."
+                        value={submissionForm.notes}
+                        onChange={(e) => setSubmissionForm({ ...submissionForm, notes: e.target.value })}
+                        style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                      ></textarea>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
+                    <button type="submit" className="btn btn-primary btn-sm" style={{ padding: '9px 24px', fontWeight: 700 }}>
+                      Upload & Submit Assignment ✓
+                    </button>
+                  </div>
+                </form>
               </div>
-              <div className="wizard-header-titles">
-                <h4>Submit Student Assignment</h4>
-                <p>Upload completed exercise solutions, homework docs, or project files for grading.</p>
+
+              {/* Student Submissions History Table */}
+              <div className="portal-card" style={{ margin: 0, padding: '22px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <h4 style={{ margin: 0, color: '#0f172a', fontSize: '1.05rem', fontWeight: 700 }}>
+                      My Completed Submissions & Teacher Feedback
+                    </h4>
+                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.82rem' }}>
+                      Track evaluated scores, review remarks, and submission timestamps.
+                    </p>
+                  </div>
+                  <span className="badge badge-info" style={{ fontSize: '0.82rem', padding: '6px 12px', fontWeight: 700 }}>
+                    {mySubmissions.length} Submissions Logged
+                  </span>
+                </div>
+
+                {mySubmissions.length === 0 ? (
+                  <p style={{ color: '#64748b', textAlign: 'center', padding: '24px 0', margin: 0 }}>
+                    No assignment submissions logged yet. Select a homework task above to submit your solution.
+                  </p>
+                ) : (
+                  <div className="table-responsive">
+                    <table className="sa-schools-table" style={{ width: '100%' }}>
+                      <thead>
+                        <tr>
+                          <th>Assignment</th>
+                          <th>Subject</th>
+                          <th>Submitted Date</th>
+                          <th>Solution File</th>
+                          <th>Evaluation Status</th>
+                          <th>Teacher Remarks</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {mySubmissions.map((sub) => {
+                          const isReviewed = sub.status === 'Reviewed';
+                          return (
+                            <tr key={sub.id}>
+                              <td data-label="Assignment">
+                                <strong style={{ color: '#1e3a8a' }}>{sub.assignmentTitle}</strong>
+                                {sub.studentNotes && (
+                                  <div style={{ fontSize: '0.75rem', color: '#64748b', fontStyle: 'italic', marginTop: '2px' }}>
+                                    "{sub.studentNotes}"
+                                  </div>
+                                )}
+                              </td>
+                              <td data-label="Subject">{sub.subject}</td>
+                              <td data-label="Submitted Date">{sub.submittedDate}</td>
+                              <td data-label="Solution File">
+                                <span className="badge badge-success" style={{ fontSize: '0.78rem' }}>
+                                  📄 {sub.fileName || 'Solution.pdf'}
+                                </span>
+                              </td>
+                              <td data-label="Evaluation Status">
+                                <span className={`badge ${isReviewed ? 'badge-success' : 'badge-warning'}`} style={{ fontSize: '0.8rem', fontWeight: 700 }}>
+                                  {isReviewed ? `✓ ${sub.grade || 'Graded'}` : '⏳ Pending Review'}
+                                </span>
+                              </td>
+                              <td data-label="Teacher Remarks">
+                                <span style={{ fontSize: '0.82rem', color: sub.teacherRemarks ? '#047857' : '#94a3b8' }}>
+                                  {sub.teacherRemarks || 'No feedback remarks yet.'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setFeedback({
-                  title: 'Assignment Submitted',
-                  body: 'Your assignment solution file has been uploaded successfully!'
-                });
-              }}
-            >
-              <div className="wizard-grid-2">
-                <div className="wizard-field span-2">
-                  <label>Select Assignment / Subject <span className="req">*</span></label>
-                  <select required>
-                    <option value="Algebra Equations Exercise">Mathematics — Algebra Equations Exercise (Due: 2026-07-28)</option>
-                    <option value="Newton Laws Lab Report">Physics — Newton Laws Experiment Report (Due: 2026-07-30)</option>
-                    <option value="English Essay">English — Modern Poetry Analytical Essay (Due: 2026-08-02)</option>
-                  </select>
-                </div>
-                <div className="wizard-field span-2">
-                  <label>Upload Document / Solution File <span className="req">*</span></label>
-                  <input type="file" required style={{ padding: '10px', border: '2px dashed #cbd5e1', background: '#f8fafc', borderRadius: '8px', width: '100%' }} />
-                  <small style={{ color: '#64748b', fontSize: '0.78rem', marginTop: '4px', display: 'block' }}>Accepted formats: PDF, DOCX, JPG, PNG (Max size: 15MB)</small>
-                </div>
-                <div className="wizard-field span-2">
-                  <label>Student Notes / Comments (Optional)</label>
-                  <textarea rows="3" placeholder="Provide any additional comments or context for your instructor..."></textarea>
-                </div>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
-                <button type="submit" className="btn btn-primary btn-sm" style={{ padding: '9px 24px' }}>
-                  Upload & Submit Assignment ✓
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
+          );
+        })()}
 
         {(role === 'student' || role === 'parent') && (activeTab === 'view-homework' || activeTab === 'homework') && (() => {
-          const studentClass = activeStudentRecord?.class || user?.class || 'Grade 10-A';
-          const studentHw = (data.assignments || []).filter((h) => h.grade === studentClass || h.grade === 'All Grades' || !h.grade);
+          const studentRoll = currentStudentRoll;
+          const currentStudent = activeStudentRecord || (data.students || []).find((s) => s.roll === studentRoll || (s.roll && s.roll.toLowerCase() === String(studentRoll).toLowerCase()));
+          const studentClass = currentStudent?.class || user?.class || 'Grade 10-A';
+          const studentHw = (data.assignments || []).filter((h) => isClassMatch(h.grade, studentClass) || h.grade === 'All Grades' || !h.grade);
+          const mySubmissions = (data.assignmentSubmissions || []).filter(
+            (s) => s.studentRoll === studentRoll || (s.studentRoll && s.studentRoll.toLowerCase() === String(studentRoll).toLowerCase())
+          );
+
+          const displayedHw = studentHw.filter((hw) => {
+            const isSub = mySubmissions.some((s) => s.assignmentId === hw.id);
+            if (homeworkFilterStatus === 'Pending') return !isSub;
+            if (homeworkFilterStatus === 'Submitted') return isSub;
+            return true;
+          });
+
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div className="sa-schools-header-bar" style={{ marginBottom: '8px' }}>
-                <div className="sa-filter-segment">
-                  <button className="sa-filter-tab active">
-                    Assigned Homework Tasks
-                    <span className="sa-filter-count">{studentHw.length}</span>
+              <div className="sa-schools-header-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '8px' }}>
+                <div className="sa-filter-segment" style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className={`sa-filter-tab ${homeworkFilterStatus === 'All' ? 'active' : ''}`}
+                    onClick={() => setHomeworkFilterStatus('All')}
+                  >
+                    All Assignments ({studentHw.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`sa-filter-tab ${homeworkFilterStatus === 'Pending' ? 'active' : ''}`}
+                    onClick={() => setHomeworkFilterStatus('Pending')}
+                  >
+                    Pending Action ({studentHw.filter((h) => !mySubmissions.some((s) => s.assignmentId === h.id)).length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`sa-filter-tab ${homeworkFilterStatus === 'Submitted' ? 'active' : ''}`}
+                    onClick={() => setHomeworkFilterStatus('Submitted')}
+                  >
+                    Submitted & Done ({studentHw.filter((h) => mySubmissions.some((s) => s.assignmentId === h.id)).length})
                   </button>
                 </div>
+                {role === 'student' && setActiveTab && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setActiveTab('submit-assignments')}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
+                  >
+                    Go to Submission Portal →
+                  </button>
+                )}
               </div>
 
-              {studentHw.length === 0 ? (
-                <div className="portal-card" style={{ textAlign: 'center', padding: '30px' }}>
-                  <p style={{ margin: 0, color: '#64748b' }}>No pending homework assignments currently.</p>
+              {displayedHw.length === 0 ? (
+                <div className="portal-card" style={{ textAlign: 'center', padding: '40px 20px', color: '#64748b', borderRadius: '12px' }}>
+                  <div style={{ fontSize: '2.5rem', marginBottom: '8px' }}>📚</div>
+                  <h4>No Homework In This Category</h4>
+                  <p style={{ margin: 0, fontSize: '0.88rem' }}>All homework assignments for {studentClass} are up to date.</p>
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-                  {studentHw.map((hw) => (
-                    <div key={hw.id} className="portal-card" style={{ margin: 0, borderLeft: '4px solid #f59e0b', borderRadius: '10px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                        <span className="badge badge-info" style={{ fontSize: '0.8rem' }}>{hw.subject || 'Mathematics'}</span>
-                        <span className="badge badge-warning" style={{ fontSize: '0.8rem' }}>Due: {hw.due}</span>
-                      </div>
-                      <h4 style={{ margin: '0 0 8px 0', fontSize: '1.05rem', color: '#0f172a' }}>{hw.title}</h4>
-                      <p style={{ margin: '0 0 12px 0', color: '#475569', fontSize: '0.88rem' }}>{hw.instructions}</p>
-                      
-                      {hw.attachmentName && (
-                        <div style={{ background: '#f8fafc', padding: '8px 10px', borderRadius: '6px', fontSize: '0.82rem', color: '#047857', marginBottom: '12px' }}>
-                           Reference File: <strong>{hw.attachmentName}</strong>
-                        </div>
-                      )}
+                  {displayedHw.map((hw) => {
+                    const mySub = mySubmissions.find((s) => s.assignmentId === hw.id);
+                    const isSubmitted = !!mySub;
 
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '10px', borderTop: '1px solid #f1f5f9', fontSize: '0.8rem', color: '#64748b' }}>
-                        <span>Given Date: <strong style={{ color: '#0f172a' }}>{hw.givenDate || hw.assignedDate || '2026-10-24'}</strong></span>
-                        <span>End Date: <strong style={{ color: '#b45309' }}>{hw.due}</strong></span>
+                    return (
+                      <div
+                        key={hw.id}
+                        className="portal-card"
+                        style={{
+                          margin: 0,
+                          borderLeft: `4px solid ${isSubmitted ? '#10b981' : '#f59e0b'}`,
+                          borderRadius: '10px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          boxShadow: '0 4px 12px rgba(0,0,0,0.04)'
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
+                            <span className="badge badge-info" style={{ fontSize: '0.8rem' }}>{hw.subject || 'General'}</span>
+                            <span className={`badge ${isSubmitted ? 'badge-success' : 'badge-warning'}`} style={{ fontSize: '0.8rem', fontWeight: 700 }}>
+                              {isSubmitted ? `✓ Submitted (${mySub.submittedDate})` : `⏳ Due: ${hw.due}`}
+                            </span>
+                          </div>
+                          <h4 style={{ margin: '0 0 8px 0', fontSize: '1.08rem', color: '#0f172a', fontWeight: 700 }}>{hw.title}</h4>
+                          <p style={{ margin: '0 0 12px 0', color: '#475569', fontSize: '0.88rem', lineHeight: '1.5' }}>{hw.instructions}</p>
+
+                          {hw.attachmentName && (
+                            <div style={{ background: '#f8fafc', padding: '8px 10px', borderRadius: '6px', fontSize: '0.82rem', color: '#047857', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span>📎</span> Reference Sheet: <strong>{hw.attachmentName}</strong>
+                            </div>
+                          )}
+
+                          {isSubmitted && (
+                            <div style={{ background: '#f0fdf4', padding: '10px 12px', borderRadius: '8px', border: '1px solid #bbf7d0', marginBottom: '12px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', color: '#166534', fontWeight: 700 }}>
+                                <span>Evaluation: {mySub.status === 'Reviewed' ? mySub.grade : 'Under Teacher Review'}</span>
+                                <span className="badge badge-success" style={{ fontSize: '0.72rem' }}>{mySub.status}</span>
+                              </div>
+                              {mySub.teacherRemarks && (
+                                <div style={{ fontSize: '0.78rem', color: '#15803d', marginTop: '4px', fontStyle: 'italic' }}>
+                                  Teacher Remarks: "{mySub.teacherRemarks}"
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '10px', borderTop: '1px solid #f1f5f9', fontSize: '0.78rem', color: '#64748b', marginBottom: '10px' }}>
+                            <span>Given: <strong style={{ color: '#0f172a' }}>{hw.givenDate || hw.assignedDate || 'Recent'}</strong></span>
+                            <span>Assigned By: <strong style={{ color: '#1e293b' }}>{hw.assignedBy || 'Faculty'}</strong></span>
+                          </div>
+
+                          {role === 'student' && (
+                            <button
+                              type="button"
+                              className={`btn ${isSubmitted ? 'btn-outline' : 'btn-primary'} btn-sm`}
+                              style={{ width: '100%', fontSize: '0.82rem', padding: '7px 12px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px' }}
+                              onClick={() => {
+                                setSubmissionForm((prev) => ({ ...prev, assignmentId: hw.id }));
+                                if (setActiveTab) {
+                                  setActiveTab('submit-assignments');
+                                } else {
+                                  setFeedback({
+                                    title: 'Submit Homework Solution',
+                                    body: `Navigate to "Submit Homework & Assignments" tab to upload your answers for ${hw.title}.`
+                                  });
+                                }
+                              }}
+                            >
+                              {isSubmitted ? '✏️ Re-upload / Update Solution' : '📤 Submit Solution Now →'}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
           );
         })()}
 
-        {role === 'student' && activeTab === 'receive-announcements' && (
-          <div className="portal-card">
-            <h4>Independence Day Celebrations</h4>
-            <p>Flag hoisting ceremony starts at 8:00 AM on August 15.</p>
-          </div>
-        )}
-
         
+        {/* Exam Schedules and Dates View */}
         {activeTab === 'track-exams' && (() => {
           const allExams = data.exams || [];
           const canManageExams = role === 'principal' || role === 'teacher';
 
-          
           const filteredExams = allExams
             .filter((x) => {
               if (role === 'student' || role === 'parent') {
-                
-                return x.grade === 'Grade 10-A' || x.grade === 'All Grades';
+                const targetCls = activeStudentRecord?.class || user?.class || 'Grade 10-A';
+                return isClassMatch(x.grade, targetCls) || x.grade === 'All Grades' || !x.grade;
               }
               if (examGradeFilter === 'All') return true;
-              return x.grade === examGradeFilter;
-            })
-            .sort((a, b) => {
-              const aIsPrincipal = (a.uploadedBy || '').toLowerCase().includes('principal');
-              const bIsPrincipal = (b.uploadedBy || '').toLowerCase().includes('principal');
-              if (aIsPrincipal && !bIsPrincipal) return -1;
-              if (!aIsPrincipal && bIsPrincipal) return 1;
-              return 0;
+              return isClassMatch(x.grade, examGradeFilter);
             });
+
+          // Group exams into distinct Timetable Series
+          const examGroupsMap = new Map();
+          filteredExams.forEach((ex) => {
+            const seriesKey = `${(ex.name || 'Examination').trim()}___${(ex.grade || 'All Grades').trim()}`;
+            if (!examGroupsMap.has(seriesKey)) {
+              examGroupsMap.set(seriesKey, {
+                seriesKey,
+                name: ex.name || 'Examination',
+                grade: ex.grade || 'All Grades',
+                uploadedBy: ex.uploadedBy || 'Principal Office',
+                papers: []
+              });
+            }
+            examGroupsMap.get(seriesKey).papers.push(ex);
+          });
+
+          const examGroups = Array.from(examGroupsMap.values()).map((grp) => {
+            const sortedPapers = [...grp.papers].sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+            const dates = sortedPapers.map((p) => p.date).filter(Boolean);
+            const startDate = dates.length > 0 ? dates[0] : '';
+            const endDate = dates.length > 0 ? dates[dates.length - 1] : '';
+            const allCompleted = sortedPapers.length > 0 && sortedPapers.every((p) => p.status === 'Completed' || p.status === 'Finished');
+            const anyOngoing = sortedPapers.some((p) => p.status === 'In Progress' || p.status === 'Ongoing');
+            const seriesStatus = allCompleted ? 'Completed' : (anyOngoing ? 'Ongoing' : 'Scheduled');
+            return {
+              ...grp,
+              papers: sortedPapers,
+              startDate,
+              endDate,
+              seriesStatus
+            };
+          });
 
           return (
             <div>
               <div className="sa-schools-header-bar" style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                 <div className="sa-filter-segment" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <span style={{ fontWeight: 700, color: 'var(--color-primary)', fontSize: '0.92rem', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                     Upcoming Examination Schedule
+                     Examination Timetables & Schedules
                   </span>
                   {canManageExams && (
-                    <div style={{ display: 'inline-flex', gap: '4px', marginLeft: '6px' }}>
-                      {['All', 'Grade 10-A', 'Grade 10-B', 'Grade 11-A', 'Grade 11-B', 'Grade 12-A', 'Grade 9-A'].map((grd) => (
+                    <div style={{ display: 'inline-flex', gap: '4px', marginLeft: '6px', flexWrap: 'wrap' }}>
+                      {['All', ...schoolClasses].map((grd) => (
                         <button
                           key={grd}
                           type="button"
@@ -4050,9 +5758,10 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                       className="btn btn-primary btn-sm"
                       onClick={() => {
                         setEditingExamId(null);
+                        setEditingExamSeriesKey(null);
                         setExamForm({
-                          name: 'Midterm Examination 2026',
-                          grade: 'Grade 10-A',
+                          name: `Midterm Examination ${examGroups.length + 1}`,
+                          grade: examGradeFilter !== 'All' ? examGradeFilter : (schoolClasses[0] || 'Grade 10-A'),
                           syllabus: '',
                           subjectsList: defaultExamSubjects
                         });
@@ -4061,206 +5770,327 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                       style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '6px' }}
                     >
                       <span>+</span>
-                      <span>Schedule New Exam</span>
+                      <span>Schedule New Exam Timetable</span>
                     </button>
                   )}
                 </div>
               </div>
 
-              
               {(role === 'student' || role === 'parent') && (
                 <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '12px 16px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span style={{ fontSize: '1.3rem' }}></span>
+                  <span style={{ fontSize: '1.3rem' }}>📋</span>
                   <div style={{ fontSize: '0.86rem', color: '#1e40af' }}>
-                    <strong>Official Notice:</strong> Showing all scheduled board & term tests for <strong>Grade 10-A</strong>. Hall tickets will be issued 3 days prior. Exam starts promptly at designated timings.
+                    <strong>Official Notice:</strong> Showing all published examination timetables for <strong>{user?.class || 'Grade 10-A'}</strong>. Hall tickets will be issued 3 days prior. Exam starts promptly at designated timings.
                   </div>
                 </div>
               )}
 
-              <div
-                style={{
-                  background: '#ffffff',
-                  borderRadius: '12px',
-                  border: '1px solid #e2e8f0',
-                  boxShadow: '0 4px 15px rgba(0,0,0,0.04)',
-                  overflow: 'hidden'
-                }}
-              >
-                <div className="table-responsive" style={{ margin: 0 }}>
-                  <table className="sa-schools-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '850px' }}>
-                    <thead>
-                      <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
-                        <th style={{ padding: '14px 16px', fontWeight: 700, fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                          Examination & Session
-                        </th>
-                        <th style={{ padding: '14px 16px', fontWeight: 700, fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                          Subject / Paper
-                        </th>
-                        <th style={{ padding: '14px 16px', fontWeight: 700, fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                          Class
-                        </th>
-                        <th style={{ padding: '14px 16px', fontWeight: 700, fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                          Date & Timing
-                        </th>
-                        <th style={{ padding: '14px 16px', fontWeight: 700, fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                          Exam Hall / Room
-                        </th>
-                        <th style={{ padding: '14px 16px', fontWeight: 700, fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px', textAlign: 'center' }}>
-                          Marks (Max / Pass)
-                        </th>
-                        <th style={{ padding: '14px 16px', fontWeight: 700, fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px', textAlign: 'center' }}>
-                          Status
-                        </th>
-                        {canManageExams && (
-                          <th style={{ padding: '14px 16px', fontWeight: 700, fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px', textAlign: 'right' }}>
-                            Actions
-                          </th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredExams.length > 0 ? (
-                        filteredExams.map((ex, idx) => (
-                          <tr
-                            key={ex.id || idx}
-                            style={{
-                              borderBottom: '1px solid #f1f5f9',
-                              transition: 'background 0.15s ease',
-                              background: idx % 2 === 0 ? '#ffffff' : '#fafafa'
-                            }}
-                          >
-                            <td data-label="Examination & Session" style={{ padding: '14px 16px' }}>
-                              <div className="school-meta-line">
-                                <strong style={{ fontSize: '0.94rem', color: '#0f172a' }}>
-                                  {ex.name}
-                                </strong>
-                                <small> By: {ex.uploadedBy || 'Principal Office'}</small>
-                              </div>
-                            </td>
-
-                            <td data-label="Subject / Paper" style={{ padding: '14px 16px' }}>
-                              <div className="school-meta-line">
-                                <strong style={{ color: '#1e3a8a', fontSize: '0.95rem' }}>
-                                  {ex.subject}
-                                </strong>
-                                {ex.syllabus && (
-                                  <small style={{ maxWidth: '280px' }}> <em>{ex.syllabus}</em></small>
-                                )}
-                              </div>
-                            </td>
-
-                            <td data-label="Class" style={{ padding: '14px 16px' }}>
-                              <span
-                                style={{
-                                  display: 'inline-block',
-                                  padding: '4px 10px',
-                                  borderRadius: '6px',
-                                  fontSize: '0.8rem',
-                                  fontWeight: 600,
-                                  background: '#eff6ff',
-                                  color: '#1d4ed8'
-                                }}
-                              >
-                                {ex.grade}
-                              </span>
-                            </td>
-
-                            <td data-label="Date & Timing" style={{ padding: '14px 16px' }}>
-                              <div className="school-meta-line">
-                                <strong style={{ fontSize: '0.9rem' }}> {ex.date}</strong>
-                                <small>⏰ {ex.time || '09:30 AM - 12:30 PM'}</small>
-                              </div>
-                            </td>
-
-                            <td data-label="Exam Hall" style={{ padding: '14px 16px' }}>
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '5px',
-                                  fontSize: '0.84rem',
-                                  fontWeight: 600,
-                                  color: '#334155',
-                                  background: '#f1f5f9',
-                                  padding: '4px 10px',
-                                  borderRadius: '6px'
-                                }}
-                              >
-                                 {ex.room || 'Main Examination Hall'}
-                              </span>
-                            </td>
-
-                            <td data-label="Marks (Max / Pass)" style={{ padding: '14px 16px', textAlign: 'center' }}>
-                              <div className="school-meta-line">
-                                <strong style={{ fontSize: '0.96rem', color: '#059669' }}>
-                                  {ex.maxMarks || 100}
-                                </strong>
-                                <small>Min: {ex.passMarks || 35}</small>
-                              </div>
-                            </td>
-
-                            <td data-label="Status" style={{ padding: '14px 16px', textAlign: 'center' }}>
-                              <span
-                                style={{
-                                  display: 'inline-block',
-                                  padding: '4px 10px',
-                                  borderRadius: '20px',
-                                  fontSize: '0.78rem',
-                                  fontWeight: 700,
-                                  background: ex.status === 'Completed' ? '#dcfce7' : '#fef3c7',
-                                  color: ex.status === 'Completed' ? '#15803d' : '#b45309'
-                                }}
-                              >
-                                {ex.status || 'Scheduled'}
-                              </span>
-                            </td>
-
-                            {canManageExams && (
-                              <td data-label="Actions" style={{ padding: '14px 16px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                <div style={{ display: 'inline-flex', gap: '6px', justifyContent: 'flex-end' }}>
-                                  <button
-                                    type="button"
-                                    className="sa-tbl-action primary"
-                                    onClick={() => handleOpenEditExam(ex)}
-                                    title="Edit date, timing, room or marks for this exam"
-                                    style={{ padding: '5px 10px', fontSize: '0.78rem', background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '4px' }}
-                                  >
-                                    Edit ✎
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="sa-tbl-action danger"
-                                    onClick={() => handleDeleteExam(ex.id)}
-                                    title="Cancel and remove this scheduled examination"
-                                    style={{ padding: '5px 10px', fontSize: '0.78rem' }}
-                                  >
-                                    Delete ✕
-                                  </button>
-                                </div>
-                              </td>
-                            )}
-                          </tr>
-                        ))
-                      ) : (
-                        <tr>
-                          <td
-                            colSpan={canManageExams ? 8 : 7}
-                            style={{ textAlign: 'center', padding: '40px 20px', color: '#94a3b8' }}
-                          >
-                            <div style={{ fontSize: '2rem', marginBottom: '8px' }}></div>
-                            <div style={{ fontWeight: 600, color: '#475569', fontSize: '1rem' }}>
-                              No upcoming examinations scheduled for {examGradeFilter}.
-                            </div>
-                            <div style={{ fontSize: '0.85rem', color: '#94a3b8', marginTop: '4px' }}>
-                              Click "+ Schedule New Exam" above to add new examination dates.
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
+              {/* Grouped Timetable Tables */}
+              {examGroups.length === 0 ? (
+                <div
+                  style={{
+                    background: '#ffffff',
+                    borderRadius: '12px',
+                    border: '1px solid #e2e8f0',
+                    padding: '48px 24px',
+                    textAlign: 'center',
+                    color: '#64748b'
+                  }}
+                >
+                  <div style={{ fontSize: '2.5rem', marginBottom: '10px' }}>📅</div>
+                  <h4 style={{ margin: '0 0 6px 0', fontSize: '1.1rem', color: '#0f172a' }}>
+                    No Examination Timetables Found {examGradeFilter !== 'All' ? `for ${examGradeFilter}` : ''}
+                  </h4>
+                  <p style={{ margin: '0 0 16px 0', fontSize: '0.86rem' }}>
+                    Click below to create and publish a new examination schedule in structured table format.
+                  </p>
+                  {canManageExams && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        setEditingExamId(null);
+                        setEditingExamSeriesKey(null);
+                        setExamForm({
+                          name: 'Midterm Examination 2026',
+                          grade: examGradeFilter !== 'All' ? examGradeFilter : (schoolClasses[0] || 'Grade 10-A'),
+                          syllabus: '',
+                          subjectsList: defaultExamSubjects
+                        });
+                        setIsExamModalOpen(true);
+                      }}
+                    >
+                      + Schedule New Exam Timetable
+                    </button>
+                  )}
                 </div>
-              </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+                  {examGroups.map((grp, gIdx) => {
+                    const isFinished = grp.seriesStatus === 'Completed';
+                    const getDayOfWeek = (dStr) => {
+                      if (!dStr) return '—';
+                      try {
+                        const dt = new Date(dStr);
+                        return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString('en-US', { weekday: 'short' });
+                      } catch (e) {
+                        return '—';
+                      }
+                    };
+
+                    return (
+                      <div
+                        key={grp.seriesKey || gIdx}
+                        style={{
+                          background: '#ffffff',
+                          borderRadius: '12px',
+                          border: isFinished ? '1.5px solid #86efac' : '1px solid #cbd5e1',
+                          boxShadow: '0 4px 15px rgba(0,0,0,0.04)',
+                          overflow: 'hidden'
+                        }}
+                      >
+                        {/* Timetable Header Bar */}
+                        <div
+                          style={{
+                            background: isFinished ? '#f0fdf4' : '#f8fafc',
+                            borderBottom: isFinished ? '1.5px solid #86efac' : '1px solid #e2e8f0',
+                            padding: '14px 20px',
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '12px'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                            <div style={{
+                              width: '38px',
+                              height: '38px',
+                              borderRadius: '8px',
+                              background: isFinished ? '#dcfce7' : '#eff6ff',
+                              color: isFinished ? '#15803d' : '#1d4ed8',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: '1.2rem',
+                              fontWeight: 800
+                            }}>
+                              {isFinished ? '✓' : '📋'}
+                            </div>
+
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                <h3 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, color: '#0f172a' }}>
+                                  {grp.name}
+                                </h3>
+                                <span
+                                  style={{
+                                    display: 'inline-block',
+                                    padding: '3px 10px',
+                                    borderRadius: '6px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                    background: '#eff6ff',
+                                    color: '#1d4ed8',
+                                    border: '1px solid #bfdbfe'
+                                  }}
+                                >
+                                  {grp.grade}
+                                </span>
+                                <span
+                                  style={{
+                                    display: 'inline-block',
+                                    padding: '3px 10px',
+                                    borderRadius: '20px',
+                                    fontSize: '0.75rem',
+                                    fontWeight: 700,
+                                    background: isFinished ? '#dcfce7' : '#fef3c7',
+                                    color: isFinished ? '#15803d' : '#b45309',
+                                    border: isFinished ? '1px solid #86efac' : '1px solid #fde68a'
+                                  }}
+                                >
+                                  {isFinished ? '✓ Finished / Completed' : '⏳ Scheduled / Upcoming'}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '3px' }}>
+                                Date Range: <strong style={{ color: '#1e293b' }}>{grp.startDate || 'TBA'}</strong> to <strong style={{ color: '#1e293b' }}>{grp.endDate || 'TBA'}</strong> &bull; {grp.papers.length} Papers &bull; By: {grp.uploadedBy || 'Principal Office'}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Series Quick Actions */}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            {canManageExams && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleExamSeriesStatus(grp.name, grp.grade, grp.seriesStatus)}
+                                  style={{
+                                    padding: '6px 12px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                    borderRadius: '6px',
+                                    border: isFinished ? '1px solid #cbd5e1' : '1px solid #86efac',
+                                    background: isFinished ? '#ffffff' : '#dcfce7',
+                                    color: isFinished ? '#475569' : '#15803d',
+                                    cursor: 'pointer'
+                                  }}
+                                  title="Toggle exam completion status"
+                                >
+                                  {isFinished ? '⏳ Reopen as Scheduled' : '✓ Mark Midterm as Finished'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  onClick={() => handleEditExamSeries(grp)}
+                                  style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '6px' }}
+                                  title="Edit all subjects, dates, and times for this examination"
+                                >
+                                  ✎ Edit Timetable
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteExamSeries(grp.name, grp.grade)}
+                                  style={{
+                                    padding: '6px 10px',
+                                    fontSize: '0.78rem',
+                                    borderRadius: '6px',
+                                    border: '1px solid #fecaca',
+                                    background: '#fef2f2',
+                                    color: '#dc2626',
+                                    cursor: 'pointer'
+                                  }}
+                                  title="Delete this entire examination timetable"
+                                >
+                                  🗑️ Delete
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => window.print()}
+                              style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '6px' }}
+                              title="Print or Save Timetable as PDF"
+                            >
+                              🖨️ Print
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Timetable Table */}
+                        <div className="table-responsive" style={{ margin: 0 }}>
+                          <table className="sa-schools-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '780px' }}>
+                            <thead>
+                              <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
+                                <th style={{ padding: '12px 14px', width: '40px', color: '#64748b', fontSize: '0.78rem', textAlign: 'center' }}>#</th>
+                                <th style={{ padding: '12px 14px', color: '#1e3a8a', fontSize: '0.78rem', textTransform: 'uppercase' }}>Subject / Exam Paper</th>
+                                <th style={{ padding: '12px 14px', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase' }}>Exam Date</th>
+                                <th style={{ padding: '12px 14px', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase' }}>Day</th>
+                                <th style={{ padding: '12px 14px', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase' }}>Time Slot</th>
+                                <th style={{ padding: '12px 14px', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase' }}>Hall / Room</th>
+                                <th style={{ padding: '12px 14px', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase', textAlign: 'center' }}>Max / Pass</th>
+                                <th style={{ padding: '12px 14px', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase', textAlign: 'center' }}>Status</th>
+                                {canManageExams && (
+                                  <th style={{ padding: '12px 14px', color: '#475569', fontSize: '0.78rem', textTransform: 'uppercase', textAlign: 'right' }}>Action</th>
+                                )}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {grp.papers.map((ex, pIdx) => {
+                                const paperFinished = ex.status === 'Completed' || ex.status === 'Finished' || isFinished;
+                                return (
+                                  <tr
+                                    key={ex.id || pIdx}
+                                    style={{
+                                      borderBottom: '1px solid #f1f5f9',
+                                      background: pIdx % 2 === 0 ? '#ffffff' : '#fafafa'
+                                    }}
+                                  >
+                                    <td data-label="#" style={{ padding: '12px 14px', textAlign: 'center', color: '#64748b', fontWeight: 700 }}>
+                                      {pIdx + 1}
+                                    </td>
+                                    <td data-label="Subject / Paper" style={{ padding: '12px 14px' }}>
+                                      <div className="school-meta-line">
+                                        <strong style={{ color: '#1e3a8a', fontSize: '0.94rem' }}>
+                                          {ex.subject}
+                                        </strong>
+                                        {ex.syllabus && (
+                                          <small style={{ color: '#64748b', fontSize: '0.76rem' }}>
+                                            <em>{ex.syllabus}</em>
+                                          </small>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td data-label="Exam Date" style={{ padding: '12px 14px', fontWeight: 700, color: '#0f172a' }}>
+                                      📅 {ex.date}
+                                    </td>
+                                    <td data-label="Day" style={{ padding: '12px 14px', color: '#475569', fontWeight: 600 }}>
+                                      {getDayOfWeek(ex.date)}
+                                    </td>
+                                    <td data-label="Time Slot" style={{ padding: '12px 14px', color: '#334155' }}>
+                                      ⏰ {ex.time || '09:30 AM - 12:30 PM'}
+                                    </td>
+                                    <td data-label="Hall / Room" style={{ padding: '12px 14px' }}>
+                                      <span style={{ background: '#f1f5f9', padding: '3px 8px', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 600, color: '#475569' }}>
+                                        🏛️ {ex.room || 'Main Hall'}
+                                      </span>
+                                    </td>
+                                    <td data-label="Max / Pass" style={{ padding: '12px 14px', textAlign: 'center' }}>
+                                      <span style={{ fontWeight: 800, color: '#059669' }}>{ex.maxMarks || 100}</span>
+                                      <span style={{ color: '#94a3b8', margin: '0 2px' }}>/</span>
+                                      <span style={{ fontSize: '0.8rem', color: '#64748b' }}>{ex.passMarks || 35}</span>
+                                    </td>
+                                    <td data-label="Status" style={{ padding: '12px 14px', textAlign: 'center' }}>
+                                      <span
+                                        style={{
+                                          display: 'inline-block',
+                                          padding: '3px 8px',
+                                          borderRadius: '12px',
+                                          fontSize: '0.74rem',
+                                          fontWeight: 700,
+                                          background: paperFinished ? '#dcfce7' : '#fef3c7',
+                                          color: paperFinished ? '#15803d' : '#b45309'
+                                        }}
+                                      >
+                                        {paperFinished ? '✓ Completed' : 'Scheduled'}
+                                      </span>
+                                    </td>
+                                    {canManageExams && (
+                                      <td data-label="Action" style={{ padding: '12px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                        <div style={{ display: 'inline-flex', gap: '6px', justifyContent: 'flex-end' }}>
+                                          <button
+                                            type="button"
+                                            className="sa-tbl-action primary"
+                                            onClick={() => handleOpenEditExam(ex)}
+                                            style={{ padding: '4px 8px', fontSize: '0.74rem', borderRadius: '4px' }}
+                                            title="Edit this paper details"
+                                          >
+                                            Edit ✎
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="sa-tbl-action danger"
+                                            onClick={() => handleDeleteExam(ex.id)}
+                                            style={{ padding: '4px 8px', fontSize: '0.74rem', borderRadius: '4px' }}
+                                            title="Delete this paper"
+                                          >
+                                            ✕
+                                          </button>
+                                        </div>
+                                      </td>
+                                    )}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })()}
@@ -4776,7 +6606,18 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
             </div>
             <div id="announcement-list">
               {(() => {
-                const list = (data.announcements || []).filter((a) => filterCategory === 'All' || a.category === filterCategory);
+                const studentClass = activeStudentRecord?.class || user?.class || 'Grade 10-A';
+                const list = (data.announcements || []).filter((a) => {
+                  if (filterCategory !== 'All' && a.category !== filterCategory) return false;
+                  if (role === 'student') {
+                    const t = (a.target || 'All').toLowerCase();
+                    if (t.includes('all') || t.includes('student') || t.includes('pupil') || t.includes('campus') || t.includes('school')) return true;
+                    if (isClassMatch(a.target, studentClass)) return true;
+                    return false;
+                  }
+                  return true;
+                });
+
                 if (list.length === 0) {
                   return (
                     <div style={{ textAlign: 'center', padding: '48px 20px', background: '#ffffff', borderRadius: '14px', border: '1.5px dashed #cbd5e1', color: '#64748b', marginTop: '14px' }}>
@@ -4793,8 +6634,13 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                 }
                 return list.map((a, idx) => (
                   <div key={a.id || idx} className="portal-card announcement-card" data-category={a.category || 'General'} style={{ borderRadius: '14px', marginBottom: '16px', boxShadow: '0 4px 15px rgba(0,0,0,0.04)' }}>
+                    {a.image && (
+                      <div style={{ marginBottom: '14px', borderRadius: '10px', overflow: 'hidden', maxHeight: '200px' }}>
+                        <img src={a.image} alt={a.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      </div>
+                    )}
                     <div className="portal-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                      <span className="portal-card-title" style={{ fontSize: '1.1rem', fontWeight: 800 }}>{a.title}</span>
+                      <span className="portal-card-title" style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1e3a8a' }}>{a.title}</span>
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                         <span className="badge badge-info">{a.category || 'Notice'}</span>
                         {a.priority && a.priority !== 'Normal' && (
@@ -5133,14 +6979,11 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                       {currentTeacherClass && (
                         <option value={currentTeacherClass}>{currentTeacherClass} (My Assigned Class)</option>
                       )}
-                      <option value="Grade 10-A">Grade 10-A</option>
-                      <option value="Grade 10-B">Grade 10-B</option>
-                      <option value="Grade 9-A">Grade 9-A</option>
-                      <option value="Grade 9-B">Grade 9-B</option>
-                      <option value="Grade 11-A">Grade 11-A</option>
-                      <option value="Grade 11-B">Grade 11-B</option>
-                      <option value="Grade 12-A">Grade 12-A</option>
-                      <option value="Grade 12-B">Grade 12-B</option>
+                      {schoolClasses
+                        .filter((c) => !isClassMatch(c, currentTeacherClass))
+                        .map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
                       <option value="All Grades">All Grades</option>
                     </select>
                   </div>
@@ -5210,6 +7053,78 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
         </div>
       )}
 
+      {/* Teacher Review Student Submission Modal */}
+      {reviewSubmissionModal && (
+        <div className="modal-overlay" style={{ display: 'flex' }}>
+          <div className="modal-content wizard-modal-lg" style={{ maxWidth: '600px' }}>
+            <div className="modal-header" style={{ background: 'linear-gradient(135deg, #1e3a8a, #2563eb)', color: '#ffffff' }}>
+              <div>
+                <h3 style={{ margin: 0, color: '#ffffff', fontSize: '1.2rem', fontWeight: 800 }}>Evaluate Student Homework</h3>
+                <p style={{ margin: '3px 0 0', color: 'rgba(255,255,255,0.85)', fontSize: '0.84rem' }}>
+                  Student: {reviewSubmissionModal.studentName} (Roll: {reviewSubmissionModal.studentRoll}) &bull; {reviewSubmissionModal.studentClass}
+                </p>
+              </div>
+              <button className="modal-close" onClick={() => setReviewSubmissionModal(null)} style={{ color: '#ffffff' }}>&times;</button>
+            </div>
+            <form onSubmit={handleSaveSubmissionReview}>
+              <div className="wizard-form-box" style={{ padding: '20px' }}>
+                <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
+                  <div style={{ fontWeight: 700, color: '#1e3a8a', fontSize: '0.95rem' }}>{reviewSubmissionModal.assignmentTitle}</div>
+                  <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '2px' }}>
+                    Subject: <strong>{reviewSubmissionModal.subject}</strong> &bull; Submitted: <strong>{reviewSubmissionModal.submittedDate}</strong>
+                  </div>
+                  {reviewSubmissionModal.studentNotes && (
+                    <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: '8px', padding: '8px', background: '#ffffff', borderRadius: '6px', border: '1px dashed #cbd5e1' }}>
+                      <strong>Student Note:</strong> "{reviewSubmissionModal.studentNotes}"
+                    </div>
+                  )}
+                  <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span className="badge badge-success" style={{ fontSize: '0.8rem', padding: '4px 10px' }}>
+                      📄 {reviewSubmissionModal.fileName} ({reviewSubmissionModal.fileSize || '1.8 MB'})
+                    </span>
+                  </div>
+                </div>
+
+                <div className="wizard-grid-2">
+                  <div className="wizard-field span-2">
+                    <label>Award Grade / Marks <span className="req">*</span></label>
+                    <select
+                      value={reviewGradeInput}
+                      onChange={(e) => setReviewGradeInput(e.target.value)}
+                      style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontWeight: 700, color: '#1e3a8a' }}
+                    >
+                      <option value="Grade A+ (98%)">Grade A+ (98% - Outstanding)</option>
+                      <option value="Grade A (92%)">Grade A (92% - Excellent)</option>
+                      <option value="Grade B+ (85%)">Grade B+ (85% - Very Good)</option>
+                      <option value="Grade B (78%)">Grade B (78% - Good Working)</option>
+                      <option value="Grade C (65%)">Grade C (65% - Needs Revision)</option>
+                      <option value="Resubmission Requested">Resubmission Requested</option>
+                    </select>
+                  </div>
+
+                  <div className="wizard-field span-2">
+                    <label>Teacher Feedback & Remarks <span className="req">*</span></label>
+                    <textarea
+                      rows="3"
+                      required
+                      placeholder="Write constructive evaluation notes, areas of strength, or corrections..."
+                      value={reviewRemarksInput}
+                      onChange={(e) => setReviewRemarksInput(e.target.value)}
+                      style={{ padding: '10px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                    ></textarea>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px', paddingTop: '14px', borderTop: '1px solid #e2e8f0' }}>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setReviewSubmissionModal(null)}>Cancel</button>
+                  <button type="submit" className="btn btn-primary btn-sm" style={{ padding: '8px 22px', fontWeight: 700 }}>Save & Publish Grade ✓</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       
       {isMaterialModalOpen && (
         <div className="modal-overlay" style={{ display: 'flex' }}>
@@ -5251,14 +7166,11 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                       {currentTeacherClass && (
                         <option value={currentTeacherClass}>{currentTeacherClass} (My Assigned Class)</option>
                       )}
-                      <option value="Grade 10-A">Grade 10-A</option>
-                      <option value="Grade 10-B">Grade 10-B</option>
-                      <option value="Grade 9-A">Grade 9-A</option>
-                      <option value="Grade 9-B">Grade 9-B</option>
-                      <option value="Grade 11-A">Grade 11-A</option>
-                      <option value="Grade 11-B">Grade 11-B</option>
-                      <option value="Grade 12-A">Grade 12-A</option>
-                      <option value="Grade 12-B">Grade 12-B</option>
+                      {schoolClasses
+                        .filter((c) => !isClassMatch(c, currentTeacherClass))
+                        .map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
                       <option value="All Grades">All Grades</option>
                     </select>
                   </div>
@@ -5705,17 +7617,9 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                     onChange={(e) => setExamForm({ ...examForm, grade: e.target.value })}
                     style={{ width: '100%', padding: '9px 12px', border: '2px solid #2563eb', borderRadius: '8px', fontSize: '0.9rem', fontWeight: 700, color: '#1e3a8a', background: '#ffffff' }}
                   >
-                    <option value="Grade 10-A">Grade 10-A</option>
-                    <option value="Grade 10-B">Grade 10-B</option>
-                    <option value="Grade 11-A">Grade 11-A</option>
-                    <option value="Grade 11-B">Grade 11-B</option>
-                    <option value="Grade 12-A">Grade 12-A</option>
-                    <option value="Grade 12-B">Grade 12-B</option>
-                    <option value="Grade 9-A">Grade 9-A</option>
-                    <option value="Grade 9-B">Grade 9-B</option>
-                    <option value="Grade 8-A">Grade 8-A</option>
-                    <option value="Grade 7-A">Grade 7-A</option>
-                    <option value="Grade 6-A">Grade 6-A</option>
+                    {schoolClasses.map((cls) => (
+                      <option key={cls} value={cls}>{cls}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -5894,6 +7798,159 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
       )}
 
       
+      {/* Principal Assign & Modify Period Modal */}
+      {assignSlotModal && (
+        <div className="modal-backdrop" onClick={() => setAssignSlotModal(null)} style={{ zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div
+            className="modal-content"
+            style={{ maxWidth: '560px', width: '95%', borderRadius: '16px', overflow: 'hidden', background: '#ffffff', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)', color: '#ffffff', padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 800 }}>
+                  Assign Period Schedule &bull; {assignSlotModal.day} Period {assignSlotModal.period}
+                </h3>
+                <p style={{ margin: '4px 0 0 0', fontSize: '0.82rem', opacity: 0.9 }}>
+                  Assigned periods synchronize live to the Teacher Dashboard and Classroom Timetable.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssignSlotModal(null)}
+                style={{ background: 'rgba(255, 255, 255, 0.2)', border: 'none', color: '#ffffff', fontSize: '1.2rem', cursor: 'pointer', borderRadius: '50%', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePrincipalAssignSlot} style={{ padding: '24px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                    Classroom / Section <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <select
+                    value={assignSlotModal.className}
+                    onChange={(e) => setAssignSlotModal({ ...assignSlotModal, className: e.target.value })}
+                    required
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontWeight: 700 }}
+                  >
+                    {(data.classes || []).map((c) => (
+                      <option key={c.name} value={c.name}>
+                        {c.name} (Room {c.room})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                    Day of Week <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <select
+                    value={assignSlotModal.day}
+                    onChange={(e) => setAssignSlotModal({ ...assignSlotModal, day: e.target.value })}
+                    required
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontWeight: 700 }}
+                  >
+                    {days.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                    Academic Period <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <select
+                    value={assignSlotModal.period}
+                    onChange={(e) => setAssignSlotModal({ ...assignSlotModal, period: parseInt(e.target.value) })}
+                    required
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontWeight: 700 }}
+                  >
+                    {periods.map((p) => (
+                      <option key={p.period} value={p.period}>
+                        Period {p.period} ({p.time})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                    Subject / Course <span style={{ color: '#ef4444' }}>*</span>
+                  </label>
+                  <select
+                    value={assignSlotModal.subject}
+                    onChange={(e) => {
+                      const subName = e.target.value;
+                      const matchedSub = (data.subjects || []).find((s) => s.name === subName);
+                      const suggestedTeacher = matchedSub && matchedSub.teacher ? matchedSub.teacher : assignSlotModal.teacherName;
+                      setAssignSlotModal({
+                        ...assignSlotModal,
+                        subject: subName,
+                        teacherName: assignSlotModal.lockedTeacher || suggestedTeacher
+                      });
+                    }}
+                    required
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontWeight: 700 }}
+                  >
+                    <option value="">-- Choose Subject Course --</option>
+                    {(data.subjects || []).map((s) => (
+                      <option key={s.code || s.name} value={s.name}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '20px' }}>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                  Assigned Faculty / Teacher <span style={{ color: '#ef4444' }}>*</span>
+                </label>
+                <select
+                  value={assignSlotModal.teacherName}
+                  onChange={(e) => setAssignSlotModal({ ...assignSlotModal, teacherName: e.target.value })}
+                  required
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '2px solid #2563eb', fontWeight: 800, color: '#1e3a8a', background: '#eff6ff' }}
+                >
+                  <option value="">-- Choose Assigned Teacher --</option>
+                  {(data.teachers || []).map((t) => (
+                    <option key={t.id || t.name} value={t.name}>
+                      {t.name} &bull; {t.subject || 'Faculty'} (Class Teacher: {t.class || 'None'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ color: '#ef4444', borderColor: '#fca5a5' }}
+                  onClick={() => handleClearPrincipalAssignSlot(assignSlotModal.className, assignSlotModal.day, assignSlotModal.period)}
+                >
+                  Clear Slot
+                </button>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setAssignSlotModal(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary btn-sm" style={{ padding: '8px 22px', fontWeight: 800 }}>
+                    Save & Sync to Teacher Dashboard
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {feedback && (
         <div className="modal-overlay" style={{ display: 'flex' }}>
           <div className="modal-content" style={{ maxWidth: '440px', textAlign: 'center', padding: '30px 24px' }}>
@@ -6233,7 +8290,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                   { cls: 'Grade 10-B', teacher: 'Mr. Ramanathan K.', total: 37, basePresent: 36 },
                   { cls: 'Grade 11-A', teacher: 'Dr. Anandhi Rajan', total: 40, basePresent: 39 },
                   { cls: 'Grade 11-B', teacher: 'Mrs. Jayanthi S.', total: 39, basePresent: 37 },
-                  { cls: 'Grade 12-A', teacher: 'Mr. Anand Narayanan', total: 42, basePresent: 41 },
+                  { cls: 'Grade 12-A', teacher: 'Mr. Vijay Ananth', total: 42, basePresent: 41 },
                   { cls: 'Grade 12-B', teacher: 'Mrs. Chitra Devi', total: 41, basePresent: 39 },
                   { cls: 'Grade 9-A', teacher: 'Mrs. Selvi Murugan', total: 36, basePresent: 34 },
                   { cls: 'Grade 9-B', teacher: 'Mr. V. Balaji', total: 35, basePresent: 33 },
@@ -6517,7 +8574,7 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                 const facultyPool = [
                   { name: 'Mrs. Priya Krishnan', dept: 'Mathematics', cls: 'Grade 10-A', punch: '08:15 AM', periods: '5 Periods', phone: '+91 98401 23451' },
                   { name: 'Dr. Anandhi Rajan', dept: 'Physics', cls: 'Grade 11-A', punch: '08:20 AM', periods: '4 Periods + Lab', phone: '+91 98401 23452' },
-                  { name: 'Mr. Anand Narayanan', dept: 'Physics', cls: 'Grade 12-A', punch: '08:12 AM', periods: '5 Periods', phone: '+91 98401 23453' },
+                  { name: 'Mr. Vijay Ananth', dept: 'Computer Science', cls: 'Grade 12-A', punch: '08:12 AM', periods: '5 Periods', phone: '+91 98401 23455' },
                   { name: 'Mrs. Selvi Murugan', dept: 'Chemistry', cls: 'Grade 9-A', punch: '—', periods: 'Substituted by Dr. Rajan', phone: '+91 98401 23455' },
                   { name: 'Mr. Ramanathan K.', dept: 'Computer Science', cls: 'Grade 10-B', punch: '08:25 AM', periods: '4 Lab Sessions', phone: '+91 98401 23457' },
                   { name: 'Mrs. Jayanthi S.', dept: 'English', cls: 'Grade 11-B', punch: '08:18 AM', periods: '5 Periods', phone: '+91 98401 23458' },
@@ -7725,38 +9782,46 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
       
       
       {attendanceClassModal && (() => {
-        
+        const isClassMatch = (c1, c2) => {
+          if (!c1 || !c2) return false;
+          const norm1 = String(c1).toLowerCase().replace(/[^a-z0-9]/g, '');
+          const norm2 = String(c2).toLowerCase().replace(/[^a-z0-9]/g, '');
+          return norm1 === norm2 || norm1.includes(norm2) || norm2.includes(norm1);
+        };
+
         const existingClassStudents = (data.students || []).filter(
-          (s) => s.class === attendanceClassModal.cls
+          (s) => isClassMatch(s.class, attendanceClassModal.cls)
         );
 
-        
-        const studentNamesPool = [
-          'Aishwarya Kumar', 'Kavitha Selvam', 'Sandhya Ramesh', 'Deepa Venkatesh', 'Meena Natarajan',
-          'Priyadarshini Sundaram', 'Ananya Raghavan', 'Divya Meenakshi', 'Harini Balaji', 'Janani Swaminathan',
-          'Keerthana Murugan', 'Lavanya Sridhar', 'Nandhini Prakash', 'Pavithra Rajesh', 'Rohini Gopal',
-          'Sangeetha Raman', 'Swathi Narayanan', 'Tharani Vignesh', 'Vaishnavi Chandran', 'Yuvashree Mohan',
-          'Bhavani Shankar', 'Charulatha Iyer', 'Dhanalakshmi V.', 'Gayathri Krishnan', 'Ishwarya R.',
-          'Karpagam S.', 'Malathi R.', 'Nithya Kalyani', 'Preethi Varma', 'Radha Madhavan',
-          'Shobana K.', 'Subhashini G.', 'Uma Maheshwari', 'Vandana Rao', 'Vidya Sagar',
-          'Yamuna Devi', 'Abirami S.', 'Hemalatha K.', 'Karthika R.', 'Manju Bhargavi'
-        ];
-
-        const targetCount = attendanceClassModal.total || 38;
-        const absentCount = attendanceClassModal.absent || 2;
-        const presentCount = attendanceClassModal.present || (targetCount - absentCount);
-
-        const studentsList = Array.from({ length: targetCount }).map((_, i) => {
-          const roll = `S${attendanceClassModal.cls.replace(/[^0-9]/g, '') || '10'}${String(i + 1).padStart(2, '0')}`;
-          const existing = existingClassStudents[i];
-          const name = existing ? existing.name : studentNamesPool[i % studentNamesPool.length];
-          
-          const isAbsent = i >= presentCount;
-          const status = isAbsent ? 'Absent' : 'Present';
-          const punchTime = isAbsent ? '—' : `08:${String(15 + (i % 25)).padStart(2, '0')} AM`;
-          const parentContact = `+91 98401 ${String(23450 + (i % 90)).padStart(5, '0')}`;
-          return { roll, name, status, punchTime, parentContact };
-        });
+        const studentsList = existingClassStudents.length > 0
+          ? existingClassStudents.map((st, i) => {
+              const rec = attendanceClassModal.log?.records
+                ? attendanceClassModal.log.records[st.roll]
+                : null;
+              const isAbsent = rec === 'absent';
+              const status = attendanceClassModal.isLogged
+                ? (isAbsent ? 'Absent' : 'Present')
+                : 'Pending Entry';
+              const punchTime = isAbsent ? '—' : attendanceClassModal.isLogged ? `08:${String(15 + (i % 25)).padStart(2, '0')} AM` : '—';
+              const parentContact = st.parentContact || st.parentPhone || `+91 98401 ${String(23450 + (i % 90)).padStart(5, '0')}`;
+              return {
+                roll: st.roll || `S${i + 1}`,
+                name: st.name,
+                status,
+                punchTime,
+                parentContact,
+                parentName: st.parentName || 'Parent / Guardian',
+              };
+            })
+          : Array.from({ length: attendanceClassModal.total || 30 }).map((_, i) => {
+              const roll = `S${(attendanceClassModal.cls || '10').replace(/[^0-9]/g, '') || '10'}${String(i + 1).padStart(2, '0')}`;
+              const rec = attendanceClassModal.log?.records ? attendanceClassModal.log.records[roll] : null;
+              const isAbsent = rec ? rec === 'absent' : (i >= (attendanceClassModal.present || 28));
+              const status = attendanceClassModal.isLogged ? (isAbsent ? 'Absent' : 'Present') : 'Pending Entry';
+              const punchTime = isAbsent ? '—' : '08:25 AM';
+              const parentContact = `+91 98401 ${String(23450 + (i % 90)).padStart(5, '0')}`;
+              return { roll, name: `Student ${roll}`, status, punchTime, parentContact, parentName: 'Parent / Guardian' };
+            });
 
         return (
           <div className="modal-backdrop" onClick={() => setAttendanceClassModal(null)}>
@@ -8148,24 +10213,31 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                               <td key={day} style={{ padding: '8px', verticalAlign: 'top' }}>
                                 {slot ? (
                                   <div
+                                    onClick={() => handleOpenPrincipalAssignSlot(slot.className, day, p.period, staff.name)}
                                     style={{
                                       background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
                                       borderLeft: '4px solid #2563eb',
                                       padding: '8px 10px',
                                       borderRadius: '6px',
                                       textAlign: 'left',
-                                      boxShadow: '0 1px 2px rgba(0,0,0,0.04)'
+                                      boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
+                                      cursor: 'pointer'
                                     }}
+                                    title="Click to reassign period slot"
                                   >
                                     <div style={{ fontWeight: 800, color: '#1e3a8a', fontSize: '0.82rem' }}>
                                       {slot.subject}
                                     </div>
                                     <div style={{ fontSize: '0.74rem', color: '#2563eb', fontWeight: 600, marginTop: '2px' }}>
-                                       {slot.className}
+                                      {slot.className}
+                                    </div>
+                                    <div style={{ fontSize: '0.68rem', color: '#64748b', marginTop: '2px' }}>
+                                      ✏️ Edit
                                     </div>
                                   </div>
                                 ) : (
                                   <div
+                                    onClick={() => handleOpenPrincipalAssignSlot(staff.cls || 'Grade 10-A', day, p.period, staff.name)}
                                     style={{
                                       background: '#f8fafc',
                                       border: '1px dashed #cbd5e1',
@@ -8174,10 +10246,12 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
                                       textAlign: 'center',
                                       color: '#94a3b8',
                                       fontSize: '0.75rem',
-                                      fontStyle: 'italic'
+                                      fontStyle: 'italic',
+                                      cursor: 'pointer'
                                     }}
+                                    title="Click to assign period slot"
                                   >
-                                     Free / Prep Period
+                                    + Assign Period
                                   </div>
                                 )}
                               </td>
@@ -8221,6 +10295,335 @@ export default function AcademicRolesView({ role, user, activeTab, setActiveTab 
           </div>
         );
       })()}
+      {/* Teacher Dashboard: Add Student & Fee Allocation Modal */}
+      {isTeacherAddStudentOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setIsTeacherAddStudentOpen(false)}
+          style={{
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'rgba(15, 23, 42, 0.65)',
+            backdropFilter: 'blur(4px)'
+          }}
+        >
+          <div
+            className="modal-content"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '740px',
+              width: '95%',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              borderRadius: '16px',
+              overflow: 'hidden',
+              padding: 0,
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
+              background: '#ffffff'
+            }}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%)',
+                color: '#ffffff',
+                padding: '20px 24px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, letterSpacing: '-0.01em', color: '#ffffff' }}>
+                  Enroll New Student & Fee Allocation
+                </h3>
+                <p style={{ margin: '4px 0 0 0', fontSize: '0.82rem', opacity: 0.9, color: '#e0e7ff' }}>
+                  Assign to school class roster, generate student credentials, and allocate academic fees in real-time.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTeacherAddStudentOpen(false)}
+                style={{
+                  background: 'rgba(255,255,255,0.15)',
+                  border: 'none',
+                  color: '#ffffff',
+                  fontSize: '1.2rem',
+                  borderRadius: '50%',
+                  width: '32px',
+                  height: '32px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Modal Form Body */}
+            <form onSubmit={handleSaveTeacherStudent} style={{ overflowY: 'auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              
+              {/* Section 1: Student Information */}
+              <div>
+                <h4 style={{ margin: '0 0 12px 0', fontSize: '0.92rem', fontWeight: 800, color: '#1e3a8a', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span>👤</span> Student Academic Details
+                </h4>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                      Full Name <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. Aishwarya Kumar"
+                      value={teacherStudentForm.name}
+                      onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, name: e.target.value })}
+                      required
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                      Roll Number <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. S109"
+                      value={teacherStudentForm.roll}
+                      onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, roll: e.target.value.toUpperCase() })}
+                      required
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 700 }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                      Assign Class <span style={{ color: '#ef4444' }}>*</span>
+                    </label>
+                    <select
+                      className="form-control"
+                      value={teacherStudentForm.assignedClass}
+                      onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, assignedClass: e.target.value })}
+                      required
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 700, color: '#1e3a8a', background: '#f8fafc' }}
+                    >
+                      {schoolClasses.map((cls) => (
+                        <option key={cls} value={cls}>
+                          {cls} {cls === currentTeacherClass ? '(Current Class)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                      Gender
+                    </label>
+                    <select
+                      className="form-control"
+                      value={teacherStudentForm.gender}
+                      onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, gender: e.target.value })}
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                    >
+                      <option value="Female">Female</option>
+                      <option value="Male">Male</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                      Date of Birth
+                    </label>
+                    <input
+                      type="date"
+                      className="form-control"
+                      value={teacherStudentForm.dob}
+                      onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, dob: e.target.value })}
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                      Blood Group
+                    </label>
+                    <select
+                      className="form-control"
+                      value={teacherStudentForm.bloodGroup}
+                      onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, bloodGroup: e.target.value })}
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                    >
+                      <option value="B+">B+</option>
+                      <option value="A+">A+</option>
+                      <option value="O+">O+</option>
+                      <option value="AB+">AB+</option>
+                      <option value="B-">B-</option>
+                      <option value="A-">A-</option>
+                      <option value="O-">O-</option>
+                      <option value="AB-">AB-</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: Parent / Guardian Contact */}
+              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
+                <h4 style={{ margin: '0 0 12px 0', fontSize: '0.92rem', fontWeight: 800, color: '#1e3a8a', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span>👨‍👩‍👧</span> Parent / Guardian Information
+                </h4>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                      Parent / Guardian Name
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. Ramesh Kumar"
+                      value={teacherStudentForm.parentName}
+                      onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, parentName: e.target.value })}
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                      Parent Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      className="form-control"
+                      placeholder="+91 98401 23456"
+                      value={teacherStudentForm.parentPhone}
+                      onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, parentPhone: e.target.value })}
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                      Parent Email (Login ID)
+                    </label>
+                    <input
+                      type="email"
+                      className="form-control"
+                      placeholder="parent@example.com"
+                      value={teacherStudentForm.parentEmail}
+                      onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, parentEmail: e.target.value })}
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 3: Fee Allocation & Defined Structure */}
+              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
+                <h4 style={{ margin: '0 0 12px 0', fontSize: '0.92rem', fontWeight: 800, color: '#047857', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span>💰</span> Fee Allocation & Billing Record
+                </h4>
+                <div style={{ background: '#f0fdf4', padding: '16px', borderRadius: '12px', border: '1px solid #bbf7d0', marginBottom: '14px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#166534', marginBottom: '4px' }}>
+                        Total Allocated Fee (₹) <span style={{ color: '#ef4444' }}>*</span>
+                      </label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        placeholder="28000"
+                        value={teacherStudentForm.totalFees}
+                        onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, totalFees: e.target.value })}
+                        required
+                        min="0"
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #86efac', fontSize: '1rem', fontWeight: 800, color: '#14532d' }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#166534', marginBottom: '4px' }}>
+                        Initial Paid Amount (₹)
+                      </label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        placeholder="0"
+                        value={teacherStudentForm.paidAmount}
+                        onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, paidAmount: e.target.value })}
+                        min="0"
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #86efac', fontSize: '1rem', fontWeight: 800, color: '#15803d' }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#166534', marginBottom: '4px' }}>
+                        Payment Due Date
+                      </label>
+                      <input
+                        type="date"
+                        className="form-control"
+                        value={teacherStudentForm.dueDate}
+                        onChange={(e) => setTeacherStudentForm({ ...teacherStudentForm, dueDate: e.target.value })}
+                        style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #86efac', fontSize: '0.9rem' }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Real-time Calculation Preview */}
+                  {(() => {
+                    const totalVal = parseInt(String(teacherStudentForm.totalFees || '0').replace(/[^0-9]/g, ''), 10) || 0;
+                    const paidVal = parseInt(String(teacherStudentForm.paidAmount || '0').replace(/[^0-9]/g, ''), 10) || 0;
+                    const dueVal = Math.max(0, totalVal - paidVal);
+                    const statusStr = dueVal === 0 ? 'PAID' : (paidVal > 0 ? 'PARTIAL' : 'OVERDUE');
+                    return (
+                      <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px dashed #86efac', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                        <div style={{ fontSize: '0.82rem', color: '#166534' }}>
+                          <strong>Fee Breakdown:</strong> Tuition (70%), Exams (15%), Lab (10%), Activity (5%)
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <span style={{ fontSize: '0.85rem', color: '#166534' }}>
+                            Pending Due: <strong style={{ color: dueVal > 0 ? '#b91c1c' : '#15803d' }}>₹{dueVal.toLocaleString('en-IN')}</strong>
+                          </span>
+                          <span className={`badge ${statusStr === 'PAID' ? 'badge-success' : statusStr === 'PARTIAL' ? 'badge-warning' : 'badge-danger'}`} style={{ fontSize: '0.8rem', padding: '4px 10px' }}>
+                            {statusStr}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              {/* Modal Action Buttons */}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setIsTeacherAddStudentOpen(false)}
+                  style={{ padding: '8px 18px', borderRadius: '8px', fontWeight: 600 }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm"
+                  style={{ padding: '8px 22px', borderRadius: '8px', fontWeight: 700, background: '#1e3a8a', borderColor: '#1e3a8a' }}
+                >
+                  Enroll Student & Allocate Fees ✓
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <InteractiveServicePlayerModal
         isOpen={!!activePlayService}
         service={activePlayService}

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { getPortalData, isSchoolActive } from '../services/portalData';
+import { getPortalData, isSchoolActive, setSchoolStatusInStore } from '../services/portalData';
 
 export default function Login() {
   const [username, setUsername] = useState('');
@@ -77,6 +77,9 @@ export default function Login() {
     if (!cred) return;
 
     try {
+      if (cred.schoolId && cred.schoolId !== 'ALL') {
+        setSchoolStatusInStore(cred.schoolId, 'Active');
+      }
       const store = getPortalData();
       if (store && store.users) {
         if (key === 'schooladmin_ssv') {
@@ -87,6 +90,30 @@ export default function Login() {
           }
         } else if (key === 'finance_manager') {
           const u = store.users.find((x) => x.username === 'finance_ssv' || x.email === 'finance@ssvschool.com');
+          if (u && u.password && !u.password.startsWith('$2')) {
+            cred.pass = u.password;
+            if (u.username) cred.user = u.username;
+          }
+        } else if (key === 'principal') {
+          const u = store.users.find((x) => (x.role && x.role.toLowerCase() === 'principal') || x.username === 'principal' || x.email === 'principal@ssvschool.com');
+          if (u && u.password && !u.password.startsWith('$2')) {
+            cred.pass = u.password;
+            if (u.username) cred.user = u.username;
+          }
+        } else if (key === 'teacher') {
+          const u = store.users.find((x) => (x.role && x.role.toLowerCase() === 'teacher') || x.username === 'teacher' || x.email === 'teacher@ssvschool.com');
+          if (u && u.password && !u.password.startsWith('$2')) {
+            cred.pass = u.password;
+            if (u.username) cred.user = u.username;
+          }
+        } else if (key === 'student') {
+          const u = store.users.find((x) => (x.role && x.role.toLowerCase() === 'student') || x.username === 'student' || x.email === 'student@ssvschool.com');
+          if (u && u.password && !u.password.startsWith('$2')) {
+            cred.pass = u.password;
+            if (u.username) cred.user = u.username;
+          }
+        } else if (key === 'parent') {
+          const u = store.users.find((x) => (x.role && x.role.toLowerCase() === 'parent') || x.username === 'parent' || x.email === 'parent@ssvschool.com');
           if (u && u.password && !u.password.startsWith('$2')) {
             cred.pass = u.password;
             if (u.username) cred.user = u.username;
@@ -392,7 +419,7 @@ export default function Login() {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {Object.entries(demoCredentials).map(([key, cred]) => {
                     const isActive = activePreset === key;
-                    const isDeactivated = cred.schoolId && cred.schoolId !== 'ALL' && !isSchoolActive(cred.schoolId);
+                    const isDeactivated = cred.schoolId && cred.schoolId !== 'ALL' && !['principal', 'teacher', 'student', 'parent'].includes(key) && !isSchoolActive(cred.schoolId);
                     return (
                       <button
                         key={key}

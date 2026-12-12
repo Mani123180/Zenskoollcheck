@@ -184,7 +184,7 @@ const defaultData = {
       qualification: 'Ph.D., M.Sc., B.Ed',
       subject: 'Physics',
       onboardSubject: 'Physics',
-      class: 'Grade 11-B',
+      class: 'Grade 11-A',
       schoolId: 'SCHOOL002',
       status: 'Active'
     },
@@ -200,6 +200,141 @@ const defaultData = {
       subject: 'Chemistry',
       onboardSubject: 'Chemistry',
       class: 'Grade 9-A',
+      schoolId: 'SCHOOL002',
+      status: 'Active'
+    },
+    {
+      id: 'T04',
+      name: 'Mr. Ramanathan K.',
+      roleType: 'Teacher',
+      phone: '+91 98401 23457',
+      email: 'ramanathan.k@ssvschool.com',
+      address: '45, Lake View Road, Chennai, Tamil Nadu - 600033',
+      bloodGroup: 'B+',
+      qualification: 'M.C.A., M.Ed',
+      subject: 'Computer Science',
+      onboardSubject: 'Computer Science',
+      class: 'Grade 10-B',
+      schoolId: 'SCHOOL002',
+      status: 'Active'
+    },
+    {
+      id: 'T05',
+      name: 'Mr. Vijay Ananth',
+      roleType: 'Teacher',
+      phone: '+91 98401 23455',
+      email: 'vijay.a@ssvschool.com',
+      address: '15, Anna Nagar West, Chennai, Tamil Nadu - 600040',
+      bloodGroup: 'O+',
+      qualification: 'M.C.A., B.Ed',
+      subject: 'Computer Science',
+      onboardSubject: 'Computer Science',
+      class: 'Grade 12-A',
+      schoolId: 'SCHOOL002',
+      status: 'Active'
+    },
+    {
+      id: 'T06',
+      name: 'Mrs. Jayanthi S.',
+      roleType: 'Teacher',
+      phone: '+91 98401 23458',
+      email: 'jayanthi.s@ssvschool.com',
+      address: '12, Circular Road, Chennai, Tamil Nadu - 600017',
+      bloodGroup: 'A+',
+      qualification: 'M.A. English, B.Ed',
+      subject: 'English',
+      onboardSubject: 'English',
+      class: 'Grade 11-B',
+      schoolId: 'SCHOOL002',
+      status: 'Active'
+    },
+    {
+      id: 'T07',
+      name: 'Mr. V. Balaji',
+      roleType: 'Teacher',
+      phone: '+91 98401 23460',
+      email: 'balaji.v@ssvschool.com',
+      address: '7, GST Road, Chennai, Tamil Nadu - 600044',
+      bloodGroup: 'AB+',
+      qualification: 'M.Sc. Botany, B.Ed',
+      subject: 'Biology',
+      onboardSubject: 'Biology',
+      class: 'Grade 9-B',
+      schoolId: 'SCHOOL002',
+      status: 'Active'
+    },
+    {
+      id: 'T08',
+      name: 'Ms. Meena Kumari',
+      roleType: 'Teacher',
+      phone: '+91 98401 23461',
+      email: 'meena.k@ssvschool.com',
+      address: '19, Cathedral Road, Chennai, Tamil Nadu - 600086',
+      bloodGroup: 'O+',
+      qualification: 'M.A. Tamil, M.Ed',
+      subject: 'Tamil',
+      onboardSubject: 'Tamil',
+      class: 'Grade 8-A',
+      schoolId: 'SCHOOL002',
+      status: 'Active'
+    },
+    {
+      id: 'T09',
+      name: 'Ms. K. Suganthi',
+      roleType: 'Teacher',
+      phone: '+91 98401 23459',
+      email: 'suganthi.k@ssvschool.com',
+      address: '5, School St, Chennai, Tamil Nadu - 600018',
+      bloodGroup: 'A+',
+      qualification: 'M.A. History, B.Ed',
+      subject: 'Social Science',
+      onboardSubject: 'Social Science',
+      class: 'Grade 8-B',
+      schoolId: 'SCHOOL002',
+      status: 'Active'
+    },
+    {
+      id: 'T10',
+      name: 'Mrs. Lakshmi Narayanan',
+      roleType: 'Teacher',
+      phone: '+91 98401 23462',
+      email: 'lakshmi.n@ssvschool.com',
+      address: '33, First Main Road, Chennai, Tamil Nadu - 600020',
+      bloodGroup: 'B+',
+      qualification: 'M.Sc. General Science, B.Ed',
+      subject: 'Science',
+      onboardSubject: 'Science',
+      class: 'Grade 7-A',
+      schoolId: 'SCHOOL002',
+      status: 'Active'
+    },
+    {
+      id: 'T11',
+      name: 'Mr. K. Parthiban',
+      roleType: 'Teacher',
+      phone: '+91 98401 23463',
+      email: 'parthiban.k@ssvschool.com',
+      address: '9, Temple St, Chennai, Tamil Nadu - 600015',
+      bloodGroup: 'O+',
+      qualification: 'M.Sc. Mathematics, B.Ed',
+      subject: 'Mathematics',
+      onboardSubject: 'Mathematics',
+      class: 'Grade 6-A',
+      schoolId: 'SCHOOL002',
+      status: 'Active'
+    },
+    {
+      id: 'T12',
+      name: 'Mrs. Chitra Devi',
+      roleType: 'Teacher',
+      phone: '+91 98401 23464',
+      email: 'chitra.d@ssvschool.com',
+      address: '51, Beach Road, Chennai, Tamil Nadu - 600090',
+      bloodGroup: 'A+',
+      qualification: 'M.Com, M.Phil, B.Ed',
+      subject: 'Commerce & Economics',
+      onboardSubject: 'Commerce',
+      class: 'Grade 12-B',
       schoolId: 'SCHOOL002',
       status: 'Active'
     }
@@ -310,8 +445,17 @@ const defaultData = {
 
   classes: [
     { name: 'Grade 10-A', teacher: 'Mrs. Priya Krishnan', strength: 38, room: 'A-102', schoolId: 'SCHOOL002' },
-    { name: 'Grade 10-B', teacher: 'Mr. K. Manickam', strength: 36, room: 'A-104', schoolId: 'SCHOOL002' },
-    { name: 'Grade 11-B', teacher: 'Dr. Anandhi Rajan', strength: 40, room: 'B-204', schoolId: 'SCHOOL002' }
+    { name: 'Grade 10-B', teacher: 'Mr. Ramanathan K.', strength: 36, room: 'A-104', schoolId: 'SCHOOL002' },
+    { name: 'Grade 11-A', teacher: 'Dr. Anandhi Rajan', strength: 40, room: 'B-101', schoolId: 'SCHOOL002' },
+    { name: 'Grade 11-B', teacher: 'Mrs. Jayanthi S.', strength: 38, room: 'B-204', schoolId: 'SCHOOL002' },
+    { name: 'Grade 12-A', teacher: 'Mr. Vijay Ananth', strength: 42, room: 'C-101', schoolId: 'SCHOOL002' },
+    { name: 'Grade 12-B', teacher: 'Mrs. Chitra Devi', strength: 39, room: 'C-102', schoolId: 'SCHOOL002' },
+    { name: 'Grade 9-A', teacher: 'Mrs. Selvi Murugan', strength: 35, room: 'A-201', schoolId: 'SCHOOL002' },
+    { name: 'Grade 9-B', teacher: 'Mr. V. Balaji', strength: 34, room: 'A-202', schoolId: 'SCHOOL002' },
+    { name: 'Grade 8-A', teacher: 'Ms. Meena Kumari', strength: 32, room: 'D-101', schoolId: 'SCHOOL002' },
+    { name: 'Grade 8-B', teacher: 'Ms. K. Suganthi', strength: 33, room: 'D-102', schoolId: 'SCHOOL002' },
+    { name: 'Grade 7-A', teacher: 'Mrs. Lakshmi Narayanan', strength: 30, room: 'D-103', schoolId: 'SCHOOL002' },
+    { name: 'Grade 6-A', teacher: 'Mr. K. Parthiban', strength: 28, room: 'D-104', schoolId: 'SCHOOL002' }
   ],
 
   classTimetables: [
@@ -362,7 +506,44 @@ const defaultData = {
     { className: 'Grade 10-B', day: 'Thursday', period: 1, subject: 'Tamil', teacherName: 'Mr. K. Manickam', schoolId: 'SCHOOL002' },
     { className: 'Grade 10-B', day: 'Thursday', period: 2, subject: 'Social Science', teacherName: 'Mrs. Selvi Murugan', schoolId: 'SCHOOL002' },
     { className: 'Grade 10-B', day: 'Friday', period: 1, subject: 'Mathematics', teacherName: 'Mrs. Priya Krishnan', schoolId: 'SCHOOL002' },
-    { className: 'Grade 10-B', day: 'Friday', period: 2, subject: 'Computer Science', teacherName: 'Dr. Anandhi Rajan', schoolId: 'SCHOOL002' }
+    { className: 'Grade 10-B', day: 'Friday', period: 2, subject: 'Computer Science', teacherName: 'Dr. Anandhi Rajan', schoolId: 'SCHOOL002' },
+
+    { className: 'Grade 11-A', day: 'Monday', period: 1, subject: 'Physics', teacherName: 'Dr. Anandhi Rajan', schoolId: 'SCHOOL002' },
+    { className: 'Grade 11-A', day: 'Monday', period: 2, subject: 'Mathematics', teacherName: 'Mrs. Priya Krishnan', schoolId: 'SCHOOL002' },
+    { className: 'Grade 11-A', day: 'Tuesday', period: 1, subject: 'Chemistry', teacherName: 'Mrs. Selvi Murugan', schoolId: 'SCHOOL002' },
+    { className: 'Grade 11-A', day: 'Wednesday', period: 2, subject: 'Physics', teacherName: 'Dr. Anandhi Rajan', schoolId: 'SCHOOL002' },
+    { className: 'Grade 11-A', day: 'Thursday', period: 3, subject: 'Biology', teacherName: 'Mr. V. Balaji', schoolId: 'SCHOOL002' },
+    { className: 'Grade 11-A', day: 'Friday', period: 1, subject: 'English', teacherName: 'Mrs. Jayanthi S.', schoolId: 'SCHOOL002' },
+
+    { className: 'Grade 12-A', day: 'Monday', period: 1, subject: 'Computer Science', teacherName: 'Mr. Vijay Ananth', schoolId: 'SCHOOL002' },
+    { className: 'Grade 12-A', day: 'Monday', period: 3, subject: 'Mathematics', teacherName: 'Mrs. Priya Krishnan', schoolId: 'SCHOOL002' },
+    { className: 'Grade 12-A', day: 'Tuesday', period: 2, subject: 'Chemistry', teacherName: 'Mrs. Selvi Murugan', schoolId: 'SCHOOL002' },
+    { className: 'Grade 12-A', day: 'Wednesday', period: 1, subject: 'Computer Science', teacherName: 'Mr. Vijay Ananth', schoolId: 'SCHOOL002' },
+    { className: 'Grade 12-A', day: 'Thursday', period: 2, subject: 'Physics', teacherName: 'Dr. Anandhi Rajan', schoolId: 'SCHOOL002' },
+    { className: 'Grade 12-A', day: 'Friday', period: 3, subject: 'Computer Science', teacherName: 'Mr. Vijay Ananth', schoolId: 'SCHOOL002' },
+
+    { className: 'Grade 9-A', day: 'Monday', period: 1, subject: 'Chemistry', teacherName: 'Mrs. Selvi Murugan', schoolId: 'SCHOOL002' },
+    { className: 'Grade 9-A', day: 'Monday', period: 2, subject: 'Mathematics', teacherName: 'Mrs. Priya Krishnan', schoolId: 'SCHOOL002' },
+    { className: 'Grade 9-A', day: 'Tuesday', period: 3, subject: 'Tamil', teacherName: 'Ms. Meena Kumari', schoolId: 'SCHOOL002' },
+    { className: 'Grade 9-A', day: 'Wednesday', period: 1, subject: 'Biology', teacherName: 'Mr. V. Balaji', schoolId: 'SCHOOL002' },
+    { className: 'Grade 9-A', day: 'Thursday', period: 2, subject: 'Social Science', teacherName: 'Ms. K. Suganthi', schoolId: 'SCHOOL002' },
+    { className: 'Grade 9-A', day: 'Friday', period: 1, subject: 'Chemistry', teacherName: 'Mrs. Selvi Murugan', schoolId: 'SCHOOL002' },
+
+    { className: 'Grade 9-B', day: 'Monday', period: 1, subject: 'Biology', teacherName: 'Mr. V. Balaji', schoolId: 'SCHOOL002' },
+    { className: 'Grade 9-B', day: 'Tuesday', period: 2, subject: 'Mathematics', teacherName: 'Mr. K. Parthiban', schoolId: 'SCHOOL002' },
+    { className: 'Grade 9-B', day: 'Wednesday', period: 3, subject: 'English', teacherName: 'Mrs. Jayanthi S.', schoolId: 'SCHOOL002' },
+    { className: 'Grade 9-B', day: 'Thursday', period: 1, subject: 'Social Science', teacherName: 'Ms. K. Suganthi', schoolId: 'SCHOOL002' },
+    { className: 'Grade 9-B', day: 'Friday', period: 2, subject: 'Biology', teacherName: 'Mr. V. Balaji', schoolId: 'SCHOOL002' },
+
+    { className: 'Grade 8-A', day: 'Monday', period: 1, subject: 'Tamil', teacherName: 'Ms. Meena Kumari', schoolId: 'SCHOOL002' },
+    { className: 'Grade 8-A', day: 'Tuesday', period: 2, subject: 'Mathematics', teacherName: 'Mr. K. Parthiban', schoolId: 'SCHOOL002' },
+    { className: 'Grade 8-A', day: 'Wednesday', period: 1, subject: 'Science', teacherName: 'Mrs. Lakshmi Narayanan', schoolId: 'SCHOOL002' },
+    { className: 'Grade 8-A', day: 'Thursday', period: 3, subject: 'Social Science', teacherName: 'Ms. K. Suganthi', schoolId: 'SCHOOL002' },
+
+    { className: 'Grade 8-B', day: 'Monday', period: 1, subject: 'Social Science', teacherName: 'Ms. K. Suganthi', schoolId: 'SCHOOL002' },
+    { className: 'Grade 8-B', day: 'Tuesday', period: 2, subject: 'Tamil', teacherName: 'Ms. Meena Kumari', schoolId: 'SCHOOL002' },
+    { className: 'Grade 8-B', day: 'Wednesday', period: 3, subject: 'Mathematics', teacherName: 'Mr. K. Parthiban', schoolId: 'SCHOOL002' },
+    { className: 'Grade 8-B', day: 'Thursday', period: 1, subject: 'Science', teacherName: 'Mrs. Lakshmi Narayanan', schoolId: 'SCHOOL002' }
   ],
 
   subjects: [
@@ -378,7 +559,29 @@ const defaultData = {
 
   assignments: [
     { id: 'HW01', title: 'Algebra Equations Exercise', givenDate: '2026-07-20', due: '2026-07-28', grade: 'Grade 10-A', subject: 'Mathematics', instructions: 'Solve exercises 3.1 to 3.4 in trigonometry notebook.', assignedBy: 'Mrs. Priya Krishnan', schoolId: 'SCHOOL002', assignedDate: '2026-07-20' },
-    { id: 'HW02', title: 'Newtonian Laws Essay', givenDate: '2026-07-22', due: '2026-07-30', grade: 'Grade 11-B', subject: 'Physics', instructions: 'Read chapter on kinetic energy laws and write 500 words essay.', assignedBy: 'Dr. Anandhi Rajan', schoolId: 'SCHOOL002', assignedDate: '2026-07-22' }
+    { id: 'HW02', title: 'Newtonian Laws Essay', givenDate: '2026-07-22', due: '2026-07-30', grade: 'Grade 11-B', subject: 'Physics', instructions: 'Read chapter on kinetic energy laws and write 500 words essay.', assignedBy: 'Dr. Anandhi Rajan', schoolId: 'SCHOOL002', assignedDate: '2026-07-22' },
+    { id: 'HW03', title: 'Python Recursion & Stack Problem Set', givenDate: '2026-07-24', due: '2026-08-04', grade: 'Grade 12-A', subject: 'Computer Science', instructions: 'Write algorithms for tower of hanoi and recursion tree visualizations.', assignedBy: 'Mr. Vijay Ananth', schoolId: 'SCHOOL002', assignedDate: '2026-07-24' }
+  ],
+
+  assignmentSubmissions: [
+    {
+      id: 'SUB-101',
+      assignmentId: 'HW01',
+      assignmentTitle: 'Algebra Equations Exercise',
+      subject: 'Mathematics',
+      studentRoll: 'S101',
+      studentName: 'Aishwarya Kumar',
+      studentClass: 'Grade 10-A',
+      submittedDate: '2026-07-24',
+      submittedAt: '2026-07-24T14:30:00.000Z',
+      fileName: 'Algebra_Solutions_Aishwarya.pdf',
+      fileSize: '1.4 MB',
+      fileType: 'PDF',
+      studentNotes: 'Completed all problems from Exercise 3.1 to 3.4 with step-by-step proofs.',
+      status: 'Reviewed',
+      grade: 'Grade A+ (98%)',
+      teacherRemarks: 'Excellent work! Clear geometric derivations and neat presentation.'
+    }
   ],
 
   studyMaterials: [
@@ -386,6 +589,7 @@ const defaultData = {
     { id: 'MAT-02', title: 'Quadratic Equations Practice Problems Set', grade: 'Grade 10-A', subject: 'Mathematics', fileName: 'Quadratic_Equations_Problems.pdf', fileSize: '1.8 MB', fileType: 'PDF', uploadedBy: 'Mrs. Priya Krishnan', date: '2026-10-20', description: '50 previous board exam solved problems with step-by-step methods.' },
     { id: 'MAT-03', title: 'Coordinate Geometry Visual Notes', grade: 'Grade 10-A', subject: 'Mathematics', fileName: 'Coordinate_Geometry_Charts.pdf', fileSize: '3.1 MB', fileType: 'PDF', uploadedBy: 'Mrs. Priya Krishnan', date: '2026-10-22', description: 'Section formula, distance equation diagrams and practical questions.' },
     { id: 'MAT-04', title: 'Physics Light & Optics Chapter Handbook', grade: 'Grade 11-B', subject: 'Physics', fileName: 'Ray_Optics_Notes.pdf', fileSize: '4.2 MB', fileType: 'PDF', uploadedBy: 'Dr. Anandhi Rajan', date: '2026-10-21', description: 'Lenses, refraction and mirror formulas with colored ray diagrams.' },
+    { id: 'MAT-05', title: 'Python & Data Structures Complete Notes', grade: 'Grade 12-A', subject: 'Computer Science', fileName: 'Python_Data_Structures.pdf', fileSize: '3.6 MB', fileType: 'PDF', uploadedBy: 'Mr. Vijay Ananth', date: '2026-10-25', description: 'Lists, Tuples, Dictionaries, Stack and Queue implementations with code examples.' },
   ],
 
   exams: [
@@ -538,6 +742,7 @@ const defaultData = {
     { id: 'USR003', name: 'Dr. Savithri Raman', role: 'PRINCIPAL', phone: '+91 98401 23450', email: 'principal@ssvschool.com', username: 'principal', password: 'principal123', status: 'Active', createdDate: '2026-02-15', schoolId: 'SCHOOL002' },
     { id: 'USR004', name: 'Mrs. Priya Krishnan', role: 'TEACHER', phone: '+91 98401 23451', email: 'priya.k@ssvschool.com', username: 'teacher', password: 'teacher123', status: 'Active', createdDate: '2026-02-15', schoolId: 'SCHOOL002', aliases: ['priya', 'teacher@ssvschool.com'] },
     { id: 'USR004_TEA', name: 'Dr. Anandhi Rajan', role: 'TEACHER', phone: '+91 98401 23452', email: 'anandhi.r@ssvschool.com', username: 'anandhi', password: 'teacher123', status: 'Active', createdDate: '2026-02-15', schoolId: 'SCHOOL002' },
+    { id: 'USR005_TEA', name: 'Mr. Vijay Ananth', role: 'TEACHER', phone: '+91 98401 23455', email: 'vijay.a@ssvschool.com', username: 'vijay', password: 'teacher123', status: 'Active', createdDate: '2026-02-15', schoolId: 'SCHOOL002', class: 'Grade 12-A', subject: 'Computer Science', aliases: ['vijay', 'vijay.a@ssvschool.com'] },
     { id: 'USR006', name: 'Aishwarya Kumar', role: 'STUDENT', phone: '+91 98401 23453', email: 'student@ssvschool.com', username: 'student', password: 'student123', status: 'Active', createdDate: '2026-02-15', schoolId: 'SCHOOL002', aliases: ['aishwarya', 'student@ssvschool.com'] },
     { id: 'USR006_STU', name: 'Kavitha Selvam', role: 'STUDENT', phone: '+91 98401 23454', email: 'kavitha@ssvschool.com', username: 'kavitha', password: 'student123', status: 'Active', createdDate: '2026-02-15', schoolId: 'SCHOOL002' },
     { id: 'USR008', name: 'Ramesh Kumar', role: 'PARENT', phone: '+91 98401 99009', email: 'parent@ssvschool.com', username: 'parent', password: 'parent123', status: 'Active', createdDate: '2026-02-15', schoolId: 'SCHOOL002', studentName: 'Aishwarya Kumar', studentRoll: 'S101', relationship: 'Father', aliases: ['ramesh', 'parent@ssvschool.com'] },
@@ -579,7 +784,7 @@ const defaultData = {
   staffLeaves: [
     { id: 'LV-101', teacher: 'Mrs. Selvi Murugan', subject: 'Chemistry', dates: '2026-10-24 to 2026-10-25', fromDate: '2026-10-24', toDate: '2026-10-25', reason: 'Family Function in Madurai', status: 'Pending', type: 'Casual Leave' },
     { id: 'LV-102', teacher: 'Dr. Anandhi Rajan', subject: 'Physics', dates: '2026-10-28', fromDate: '2026-10-28', toDate: '2026-10-28', reason: 'Medical Appointment', status: 'Pending', type: 'Medical Leave' },
-    { id: 'LV-100', teacher: 'Mr. Anand Narayanan', subject: 'Physics', dates: '2026-10-15', fromDate: '2026-10-15', toDate: '2026-10-15', reason: 'Educational Conference', status: 'Approved', type: 'Duty Leave' },
+    { id: 'LV-100', teacher: 'Mr. Vijay Ananth', subject: 'Computer Science', dates: '2026-10-15', fromDate: '2026-10-15', toDate: '2026-10-15', reason: 'Educational Conference', status: 'Approved', type: 'Duty Leave' },
     { id: 'LV-103', teacher: 'Mrs. Priya Krishnan', subject: 'Mathematics', dates: '2026-10-20 to 2026-10-21', fromDate: '2026-10-20', toDate: '2026-10-21', reason: 'Attending University Valuation Board', status: 'Approved', type: 'Duty Leave' },
   ],
 
@@ -649,6 +854,11 @@ export function getPortalData() {
             parsed.schools.push(ds);
           }
         });
+        parsed.schools = parsed.schools.map((s) =>
+          (s.id === 'SCHOOL002' || s.schoolId === 'SCHOOL002' || s.code === 'SCHOOL002') && s.status !== 'Active'
+            ? { ...s, status: 'Active' }
+            : s
+        );
       }
 
       if (!parsed.users || parsed.users.length === 0) {
@@ -672,6 +882,62 @@ export function getPortalData() {
       if (!parsed.operationsWorks || parsed.operationsWorks.length === 0) {
         parsed.operationsWorks = defaultData.operationsWorks;
       }
+      if (!parsed.teachers || parsed.teachers.length === 0) {
+        parsed.teachers = [...defaultData.teachers];
+      } else {
+        parsed.teachers.forEach((t) => {
+          if (t.name === 'Mr. Anand Narayanan' || (t.id === 'T05' && t.name !== 'Mr. Vijay Ananth') || (t.class === 'Grade 12-A' && t.name !== 'Mr. Vijay Ananth')) {
+            t.id = 'T05';
+            t.name = 'Mr. Vijay Ananth';
+            t.class = 'Grade 12-A';
+            t.subject = 'Computer Science';
+            t.onboardSubject = 'Computer Science';
+            t.email = 'vijay.a@ssvschool.com';
+            t.phone = '+91 98401 23455';
+          }
+        });
+        defaultData.teachers.forEach((dt) => {
+          const exists = parsed.teachers.some((t) => (t.id && t.id === dt.id) || (t.name && t.name.trim().toLowerCase() === dt.name.trim().toLowerCase()));
+          if (!exists) {
+            parsed.teachers.push(dt);
+          }
+        });
+      }
+      if (!parsed.classes || parsed.classes.length === 0) {
+        parsed.classes = [...defaultData.classes];
+      } else {
+        defaultData.classes.forEach((dc) => {
+          const exists = parsed.classes.some((c) => c.name && c.name.trim().toLowerCase() === dc.name.trim().toLowerCase());
+          if (!exists) {
+            parsed.classes.push(dc);
+          }
+        });
+        // Ensure Grade 12-A is explicitly mapped to Mr. Vijay Ananth
+        const g12a = parsed.classes.find((c) => (c.name || '').trim().toLowerCase() === 'grade 12-a');
+        if (g12a) {
+          g12a.teacher = 'Mr. Vijay Ananth';
+          g12a.room = g12a.room || 'C-101';
+        }
+        (parsed.teachers || []).forEach((t) => {
+          if (t && t.class) {
+            const exists = parsed.classes.some((c) => c.name && c.name.trim().toLowerCase() === t.class.trim().toLowerCase());
+            if (!exists) {
+              parsed.classes.push({
+                name: t.class,
+                teacher: t.name || 'Faculty Member',
+                room: `Room ${t.class.replace(/[^0-9A-Za-z]/g, '')}`,
+                strength: 38,
+                schoolId: t.schoolId || 'SCHOOL002'
+              });
+            } else {
+              const cObj = parsed.classes.find((c) => c.name && c.name.trim().toLowerCase() === t.class.trim().toLowerCase());
+              if (cObj && (!cObj.teacher || cObj.teacher === 'Unassigned' || (t.class === 'Grade 12-A' && t.name === 'Mr. Vijay Ananth'))) {
+                cObj.teacher = t.name;
+              }
+            }
+          }
+        });
+      }
       if (!parsed.principals || parsed.principals.length === 0) {
         parsed.principals = defaultData.principals;
       }
@@ -679,7 +945,7 @@ export function getPortalData() {
         parsed.subjects = defaultData.subjects;
       }
       if (!parsed.classTimetables || parsed.classTimetables.length === 0) {
-        parsed.classTimetables = defaultData.classTimetables;
+        parsed.classTimetables = [...defaultData.classTimetables];
       } else {
         // Principals do not take class timetable teaching slots
         parsed.classTimetables = parsed.classTimetables.filter(
@@ -688,6 +954,20 @@ export function getPortalData() {
             (parsed.principals || []).some((p) => p.name && p.name.toLowerCase() === t.teacherName.toLowerCase())
           ))
         );
+        parsed.classTimetables.forEach((slot) => {
+          if (slot.teacherName === 'Mr. Anand Narayanan') {
+            slot.teacherName = 'Mr. Vijay Ananth';
+          }
+        });
+        defaultData.classTimetables.forEach((dt) => {
+          const normClass = (dt.className || '').trim().toLowerCase();
+          const exists = parsed.classTimetables.some(
+            (t) => (t.className || '').trim().toLowerCase() === normClass && t.day === dt.day && parseInt(t.period) === parseInt(dt.period)
+          );
+          if (!exists) {
+            parsed.classTimetables.push(dt);
+          }
+        });
       }
       if (!parsed.announcements || parsed.announcements.length === 0 || !parsed.announcements[0].image) {
         parsed.announcements = defaultData.announcements;
@@ -697,6 +977,9 @@ export function getPortalData() {
       }
       if (!parsed.studyMaterials || parsed.studyMaterials.length === 0) {
         parsed.studyMaterials = defaultData.studyMaterials;
+      }
+      if (!parsed.assignmentSubmissions || parsed.assignmentSubmissions.length === 0) {
+        parsed.assignmentSubmissions = defaultData.assignmentSubmissions || [];
       }
       if (!parsed.attendanceLogs || parsed.attendanceLogs.length === 0) {
         parsed.attendanceLogs = defaultData.attendanceLogs;
@@ -721,6 +1004,38 @@ export function getPortalData() {
             parentName: s.parentName || (match ? match.parentName : 'Mr. Parent Guardian'),
             parentPhone: s.parentPhone || (match ? match.parentPhone : '+91 98401 22334')
           };
+        });
+
+        if (!parsed.feeRecords) parsed.feeRecords = [...defaultData.feeRecords];
+        parsed.students.forEach((st) => {
+          const roll = st.roll || st.studentId;
+          if (!roll) return;
+          const exists = parsed.feeRecords.some((r) => r.roll === roll || r.studentId === roll || r.name === st.name);
+          if (!exists) {
+            const totalNum = Number(st.totalFees) || 28000;
+            const paidNum = Number(st.paidAmount) || 0;
+            const dueNum = Math.max(0, totalNum - paidNum);
+            parsed.feeRecords.push({
+              id: `FEE-${roll}`,
+              roll: roll,
+              studentId: roll,
+              name: st.name,
+              studentName: st.name,
+              class: st.class || 'Grade 10-A',
+              parent: st.parentName || 'Parent / Guardian',
+              phone: st.parentPhone || st.phone || '+91 98456 12301',
+              totalFee: `₹${totalNum.toLocaleString('en-IN')}`,
+              totalFees: totalNum,
+              paid: `₹${paidNum.toLocaleString('en-IN')}`,
+              paidAmount: paidNum,
+              due: `₹${dueNum.toLocaleString('en-IN')}`,
+              pendingAmount: dueNum,
+              status: dueNum === 0 ? 'PAID' : (paidNum > 0 ? 'PARTIAL' : 'OVERDUE'),
+              dueDate: '2026-10-15',
+              billingMonth: 'October',
+              schoolId: st.schoolId || 'SCHOOL002'
+            });
+          }
         });
       }
       return { ...defaultData, ...parsed };
@@ -806,6 +1121,63 @@ export function removeBillFromPortalFeeRecords(billIdOrInvoice) {
     }
   } catch (e) {
     console.warn('removeBillFromPortalFeeRecords error:', e);
+  }
+}
+
+export function syncStudentsToFeeRecords() {
+  try {
+    const cur = getPortalData();
+    let records = Array.isArray(cur.feeRecords) ? [...cur.feeRecords] : [...defaultData.feeRecords];
+    const students = Array.isArray(cur.students) ? cur.students : [];
+
+    students.forEach((st) => {
+      const roll = st.roll || st.studentId;
+      if (!roll) return;
+
+      const idx = records.findIndex(r => r.roll === roll || r.studentId === roll || r.name === st.name);
+      const totalNum = Number(st.totalFees) || (idx !== -1 ? (parseInt(String(records[idx].totalFee || records[idx].totalFees || '0').replace(/[^0-9]/g, ''), 10) || 28000) : 28000);
+      const paidNum = idx !== -1 ? (parseInt(String(records[idx].paid || records[idx].paidAmount || '0').replace(/[^0-9]/g, ''), 10) || 0) : Number(st.paidAmount || 0);
+      const dueNum = Math.max(0, totalNum - paidNum);
+      const statusUpper = dueNum === 0 ? 'PAID' : (paidNum > 0 ? 'PARTIAL' : 'OVERDUE');
+
+      const mapped = {
+        id: (idx !== -1 && records[idx].id) ? records[idx].id : `FEE-${roll}`,
+        roll: roll,
+        studentId: roll,
+        name: st.name,
+        studentName: st.name,
+        class: st.class || (idx !== -1 ? records[idx].class : 'Grade 10-A'),
+        parent: st.parentName || (idx !== -1 ? records[idx].parent : 'Parent / Guardian'),
+        phone: st.parentPhone || st.phone || (idx !== -1 ? records[idx].phone : '+91 98456 12301'),
+        totalFee: `₹${totalNum.toLocaleString('en-IN')}`,
+        totalFees: totalNum,
+        paid: `₹${paidNum.toLocaleString('en-IN')}`,
+        paidAmount: paidNum,
+        due: `₹${dueNum.toLocaleString('en-IN')}`,
+        pendingAmount: dueNum,
+        status: statusUpper,
+        dueDate: (idx !== -1 && records[idx].dueDate) ? records[idx].dueDate : '2026-10-15',
+        billingMonth: (idx !== -1 && records[idx].billingMonth) ? records[idx].billingMonth : 'October',
+        schoolId: st.schoolId || 'SCHOOL002'
+      };
+
+      if (idx !== -1) {
+        records[idx] = { ...records[idx], ...mapped };
+      } else {
+        records.push(mapped);
+      }
+    });
+
+    cur.feeRecords = records;
+    savePortalData(cur);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('fee_records_updated', { detail: { feeRecords: records } }));
+    }
+    return records;
+  } catch (err) {
+    console.warn('syncStudentsToFeeRecords error:', err);
+    return [];
   }
 }
 

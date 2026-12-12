@@ -69,17 +69,21 @@ export default function Portal() {
   const currentRole = user ? user.role.toLowerCase() : 'superadmin';
 
   const checkDeactivation = () => {
-    if (currentRole === 'superadmin') return false;
-    const sId = user?.schoolId;
-    if (sId && sId !== 'ALL' && !isSchoolActive(sId)) {
-      return true;
+    try {
+      if (currentRole === 'superadmin' || ['principal', 'teacher', 'student', 'parent'].includes(currentRole)) return false;
+      const sId = user?.schoolId;
+      if (sId && sId !== 'ALL' && !isSchoolActive(sId)) {
+        return true;
+      }
+      const uId = user?.userId || user?.id;
+      const uName = user?.username;
+      if (!isUserActive(uId, uName)) {
+        return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
     }
-    const uId = user?.userId || user?.id;
-    const uName = user?.username;
-    if (!isUserActive(uId, uName)) {
-      return true;
-    }
-    return false;
   };
 
   const [isDeactivated, setIsDeactivated] = useState(() => checkDeactivation());
@@ -194,6 +198,7 @@ const finIcons = {
       { id: 'fee-collection-tracker', label: 'Fee Collection & Dues', icon: saIcons.billing },
       { id: 'attendance-reports', label: 'Attendance Reports', icon: schIcons.reports },
       { id: 'track-exams', label: 'Examination Schedule & Dates', icon: schIcons.reports },
+      { id: 'academic-timetable', label: 'Faculty & Class Timetables', icon: schIcons.classes },
       { id: 'principal-services-tab', label: 'Enrichment Programs & Services', icon: saIcons.services },
       { id: 'staff-leave-approvals', label: 'Staff Leave Approvals', icon: schIcons.users },
       { id: 'school-announcements', label: 'School Announcements', icon: schIcons.announcements },

@@ -3,6 +3,11 @@ import React, { useState } from 'react';
 export default function InteractiveServicePlayerModal({ isOpen, service, onClose }) {
   if (!isOpen || !service) return null;
 
+  const sName = service.name || service.serviceName || 'Campus Service';
+  const sCategory = service.category || 'Enrichment Program';
+  const sCost = service.cost || 'Free Access';
+  const serviceNameLower = String(sName).toLowerCase();
+
   return (
     <div className="modal-overlay" style={{ display: 'flex', zIndex: 1100 }}>
       <div className="modal-content" style={{ maxWidth: '850px', width: '95%', maxHeight: '90vh', overflowY: 'auto', borderRadius: '14px', padding: 0 }}>
@@ -29,14 +34,14 @@ export default function InteractiveServicePlayerModal({ isOpen, service, onClose
               fontWeight: 800,
               fontSize: '1.1rem'
             }}>
-              {(service.name || 'S').charAt(0).toUpperCase()}
+              {sName.charAt(0).toUpperCase()}
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#ffffff' }}>
-                {service.name} &bull; Practice & Live Lab
+                {sName} &bull; Practice & Live Lab
               </h3>
               <span style={{ fontSize: '0.8rem', opacity: 0.9 }}>
-                Category: <strong>{service.category}</strong> | Tuition: <strong>{service.cost}</strong>
+                Category: <strong>{sCategory}</strong> | Tuition: <strong>{sCost}</strong>
               </span>
             </div>
           </div>
@@ -62,18 +67,18 @@ export default function InteractiveServicePlayerModal({ isOpen, service, onClose
 
         
         <div style={{ padding: '22px' }}>
-          {service.name.toLowerCase().includes('chess') && <ChessInteractiveLab />}
-          {service.name.toLowerCase().includes('coding') && <CodingInteractiveLab />}
-          {service.name.toLowerCase().includes('robotics') && <RoboticsInteractiveLab />}
-          {service.name.toLowerCase().includes('drawing') && <DrawingInteractiveLab />}
-          {service.name.toLowerCase().includes('spoken') && <SpokenEnglishInteractiveLab />}
-          {service.name.toLowerCase().includes('abacus') && <AbacusInteractiveLab />}
-          {service.name.toLowerCase().includes('dance') && <MusicDanceInteractiveLab />}
-          {service.name.toLowerCase().includes('sports') && <SportsFitnessInteractiveLab />}
+          {serviceNameLower.includes('chess') && <ChessInteractiveLab />}
+          {serviceNameLower.includes('coding') && <CodingInteractiveLab />}
+          {serviceNameLower.includes('robotics') && <RoboticsInteractiveLab />}
+          {serviceNameLower.includes('drawing') && <DrawingInteractiveLab />}
+          {serviceNameLower.includes('spoken') && <SpokenEnglishInteractiveLab />}
+          {serviceNameLower.includes('abacus') && <AbacusInteractiveLab />}
+          {serviceNameLower.includes('dance') && <MusicDanceInteractiveLab />}
+          {serviceNameLower.includes('sports') && <SportsFitnessInteractiveLab />}
 
           
-          {!['chess', 'coding', 'robotics', 'drawing', 'spoken', 'abacus', 'dance', 'sports'].some(k => service.name.toLowerCase().includes(k)) && (
-            <GenericInteractiveLab service={service} />
+          {!['chess', 'coding', 'robotics', 'drawing', 'spoken', 'abacus', 'dance', 'sports'].some(k => serviceNameLower.includes(k)) && (
+            <GenericInteractiveLab service={{ ...service, name: sName, category: sCategory, cost: sCost }} />
           )}
         </div>
 

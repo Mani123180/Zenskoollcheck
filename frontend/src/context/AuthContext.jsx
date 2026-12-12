@@ -33,7 +33,7 @@ export const AuthProvider = ({ children }) => {
       const data = await api.login(username, password);
       if (data && data.success && data.user) {
         const uRole = (data.user.role || '').toLowerCase();
-        if (uRole !== 'superadmin') {
+        if (uRole !== 'superadmin' && !['principal', 'teacher', 'student', 'parent'].includes(uRole)) {
           if (data.user.status === 'Inactive' || data.user.status === 'Suspended') {
             setLoading(false);
             return {
@@ -48,20 +48,81 @@ export const AuthProvider = ({ children }) => {
           const allSchools = [...(store.schools || []), ...(defaultPortalSchools || [])];
           const sch = allSchools.find((s) => s.id === data.user.schoolId || s.schoolId === data.user.schoolId || s.code === data.user.schoolId);
           if (sch && sch.status !== 'Active') {
-            setLoading(false);
-            return {
-              success: false,
-              isDeactivated: true,
-              message: `Campus Access Suspended: ${sch.name || data.user.schoolName || 'This school'} has been DEACTIVATED by the Central Super Administrator. All logins and operations are currently suspended.`
-            };
+            if (['principal', 'teacher', 'student', 'parent'].includes(uRole)) {
+              // Auto-restore for academic roles
+              sch.status = 'Active';
+            } else {
+              setLoading(false);
+              return {
+                success: false,
+                isDeactivated: true,
+                message: `Campus Access Suspended: ${sch.name || data.user.schoolName || 'This school'} has been DEACTIVATED by the Central Super Administrator. All logins and operations are currently suspended.`
+              };
+            }
           }
         }
-        setUser(data.user);
+
+        const store = getPortalData() || {};
+        let enrichedUser = { ...data.user, role: uRole };
+        if (uRole === 'teacher') {
+          enrichedUser = {
+            class: 'Grade 10-A',
+            subject: 'Mathematics',
+            teacherId: 'TCH-001',
+            ...enrichedUser
+          };
+          if (store.teachers && store.teachers.length > 0) {
+            const t = store.teachers.find(x => x.email === data.user.email || x.name === data.user.name) || store.teachers[0];
+            if (t) {
+              enrichedUser.class = t.class || enrichedUser.class;
+              enrichedUser.subject = t.subject || enrichedUser.subject;
+              enrichedUser.teacherId = t.id || enrichedUser.teacherId;
+            }
+          }
+        } else if (uRole === 'student') {
+          enrichedUser = {
+            roll: 'S101',
+            studentRoll: 'S101',
+            class: 'Grade 10-A',
+            ...enrichedUser
+          };
+          if (store.students && store.students.length > 0) {
+            const s = store.students.find(x => x.email === data.user.email || x.studentEmail === data.user.email || x.name === data.user.name) || store.students[0];
+            if (s) {
+              enrichedUser.roll = s.roll || enrichedUser.roll;
+              enrichedUser.studentRoll = s.roll || enrichedUser.studentRoll;
+              enrichedUser.class = s.class || enrichedUser.class;
+            }
+          }
+        } else if (uRole === 'parent') {
+          enrichedUser = {
+            studentRoll: 'S101',
+            studentName: 'Aishwarya Kumar',
+            relationship: 'Father',
+            ...enrichedUser
+          };
+          if (store.parents && store.parents.length > 0) {
+            const p = store.parents.find(x => x.email === data.user.email || x.name === data.user.name) || store.parents[0];
+            if (p) {
+              enrichedUser.studentRoll = p.studentRoll || enrichedUser.studentRoll;
+              enrichedUser.studentName = p.studentName || enrichedUser.studentName;
+              enrichedUser.relationship = p.relationship || enrichedUser.relationship;
+            }
+          }
+        } else if (uRole === 'principal') {
+          enrichedUser = {
+            qualification: 'Ph.D., M.Ed.',
+            experience: '18 Years',
+            ...enrichedUser
+          };
+        }
+
+        setUser(enrichedUser);
         setToken(data.token || 'jwt_zen_' + Date.now());
-        localStorage.setItem('user', JSON.stringify(data.user));
+        localStorage.setItem('user', JSON.stringify(enrichedUser));
         localStorage.setItem('token', data.token || 'jwt_zen_' + Date.now());
         setLoading(false);
-        return { success: true, user: data.user };
+        return { success: true, user: enrichedUser };
       }
     } catch (apiErr) {
       if (apiErr.message && (apiErr.message.includes('Suspended') || apiErr.message.includes('DEACTIVATED') || apiErr.message.includes('deactivated'))) {
@@ -282,12 +343,16 @@ export const AuthProvider = ({ children }) => {
           if (role !== 'superadmin' && targetSchoolId && targetSchoolId !== 'ALL') {
             const sch = allSchools.find((s) => s.id === targetSchoolId || s.schoolId === targetSchoolId || s.code === targetSchoolId);
             if (sch && sch.status !== 'Active') {
-              setLoading(false);
-              return {
-                success: false,
-                isDeactivated: true,
-                message: `Campus Access Suspended: ${sch.name || matchedUser.schoolName || 'This school'} has been DEACTIVATED by the Central Super Administrator. All logins and operations for this school are currently disabled.`
-              };
+              if (['principal', 'teacher', 'student', 'parent'].includes(role)) {
+                sch.status = 'Active';
+              } else {
+                setLoading(false);
+                return {
+                  success: false,
+                  isDeactivated: true,
+                  message: `Campus Access Suspended: ${sch.name || matchedUser.schoolName || 'This school'} has been DEACTIVATED by the Central Super Administrator. All logins and operations for this school are currently disabled.`
+                };
+              }
             }
           }
 

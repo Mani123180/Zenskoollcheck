@@ -2938,11 +2938,15 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
               </div>
             </div>
 
+            <div className="mobile-scroll-note" style={{ display: 'none', background: '#eff6ff', color: '#1e40af', border: '1px solid #bfdbfe', padding: '8px 12px', borderRadius: '6px', fontSize: '0.78rem', marginBottom: '10px', fontWeight: 600 }}>
+              👉 Swipe horizontally across table to view all fee breakdown columns & actions
+            </div>
+
             <div style={{ overflowX: 'auto', width: '100%', WebkitOverflowScrolling: 'touch' }}>
               <table className="sa-schools-table" style={{ width: '100%', minWidth: '1350px', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ background: '#f1f5f9', borderBottom: '2px solid #cbd5e1' }}>
-                    <th className="finance-sticky-left" style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569', position: 'sticky', left: 0, background: '#f1f5f9', zIndex: 2, minWidth: '180px' }}>STUDENT NAME</th>
+                    <th className="finance-sticky-left" style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569', background: '#f1f5f9', minWidth: '180px' }}>STUDENT NAME</th>
                     <th style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569' }}>GRADE / CLASS</th>
                     <th style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569' }}>SECTION</th>
                     <th style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569' }}>MONTH</th>
@@ -2955,7 +2959,7 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
                     <th style={{ padding: '12px 14px', textAlign: 'right', fontSize: '0.76rem', color: '#ef4444' }}>PENDING AMOUNT</th>
                     <th style={{ padding: '12px 14px', textAlign: 'center', fontSize: '0.76rem', color: '#475569' }}>STATUS</th>
                     <th style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569' }}>DUE DATE</th>
-                    <th className="finance-sticky-right" style={{ padding: '12px 14px', textAlign: 'center', fontSize: '0.76rem', color: '#475569', position: 'sticky', right: 0, background: '#f1f5f9', zIndex: 2, minWidth: '190px' }}>ACTIONS</th>
+                    <th className="finance-sticky-right" style={{ padding: '12px 14px', textAlign: 'center', fontSize: '0.76rem', color: '#475569', background: '#f1f5f9', minWidth: '190px' }}>ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2985,7 +2989,7 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
                             transition: 'background 0.15s ease'
                           }}
                         >
-                          <td className="finance-sticky-left" style={{ padding: '12px 14px', position: 'sticky', left: 0, background: isSelected ? '#eff6ff' : '#ffffff', zIndex: 1, minWidth: '180px' }}>
+                          <td className="finance-sticky-left" style={{ padding: '12px 14px', background: isSelected ? '#eff6ff' : '#ffffff', minWidth: '180px' }}>
                             <div style={{ fontWeight: 800, color: '#1e3a8a', fontSize: '0.88rem', whiteSpace: 'nowrap' }}>{b.studentName}</div>
                             <div style={{ fontSize: '0.74rem', color: '#64748b', whiteSpace: 'nowrap' }}>Roll: {b.rollNo || b.studentId} • Inv: {b.invoiceNumber}</div>
                           </td>
@@ -3083,7 +3087,7 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
                           <td style={{ padding: '12px 14px', fontSize: '0.82rem', color: '#64748b', whiteSpace: 'nowrap' }}>
                             {b.dueDate}
                           </td>
-                          <td className="finance-sticky-right" style={{ padding: '12px 14px', textAlign: 'center', position: 'sticky', right: 0, background: isSelected ? '#eff6ff' : '#ffffff', zIndex: 1, minWidth: '190px' }}>
+                          <td className="finance-sticky-right" style={{ padding: '12px 14px', textAlign: 'center', background: isSelected ? '#eff6ff' : '#ffffff', minWidth: '190px' }}>
                             <div style={{ display: 'inline-flex', gap: '6px' }} onClick={(e) => e.stopPropagation()}>
                               <button
                                 className="btn btn-sm btn-outline"
@@ -3505,7 +3509,7 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
               <table className="sa-schools-table" style={{ width: '100%', minWidth: '1300px', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ background: '#f1f5f9', borderBottom: '2px solid #cbd5e1' }}>
-                    <th className="finance-sticky-left" style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569', position: 'sticky', left: 0, background: '#f1f5f9', zIndex: 2, minWidth: '180px' }}>STAFF NAME</th>
+                    <th className="finance-sticky-left" style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569', background: '#f1f5f9', minWidth: '180px' }}>STAFF NAME</th>
                     <th style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569' }}>CATEGORY</th>
                     <th style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569' }}>DESIGNATION</th>
                     <th style={{ padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#475569' }}>DEPARTMENT</th>
@@ -3519,7 +3523,7 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
                     <th style={{ padding: '12px 14px', textAlign: 'right', fontSize: '0.76rem', color: '#10b981' }}>PAID</th>
                     <th style={{ padding: '12px 14px', textAlign: 'right', fontSize: '0.76rem', color: '#ef4444' }}>PENDING</th>
                     <th style={{ padding: '12px 14px', textAlign: 'center', fontSize: '0.76rem', color: '#475569' }}>STATUS</th>
-                    <th className="finance-sticky-right" style={{ padding: '12px 14px', textAlign: 'center', fontSize: '0.76rem', color: '#475569', position: 'sticky', right: 0, background: '#f1f5f9', zIndex: 2, minWidth: '160px' }}>ACTIONS</th>
+                    <th className="finance-sticky-right" style={{ padding: '12px 14px', textAlign: 'center', fontSize: '0.76rem', color: '#475569', background: '#f1f5f9', minWidth: '160px' }}>ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3540,7 +3544,7 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
 
                       return (
                         <tr key={s._id || s.salarySlipNo} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td className="finance-sticky-left" style={{ padding: '12px 14px', position: 'sticky', left: 0, background: '#ffffff', zIndex: 1, minWidth: '180px' }}>
+                          <td className="finance-sticky-left" style={{ padding: '12px 14px', background: '#ffffff', minWidth: '180px' }}>
                             <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.88rem', whiteSpace: 'nowrap' }}>{s.staffName}</div>
                             <div style={{ fontSize: '0.74rem', color: '#64748b', whiteSpace: 'nowrap' }}>ID: {s.staffId} • Slip: {s.salarySlipNo}</div>
                           </td>
@@ -3594,7 +3598,7 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
                               {s.paymentStatus}
                             </span>
                           </td>
-                          <td className="finance-sticky-right" style={{ padding: '12px 14px', textAlign: 'center', position: 'sticky', right: 0, background: '#ffffff', zIndex: 1, minWidth: '160px' }}>
+                          <td className="finance-sticky-right" style={{ padding: '12px 14px', textAlign: 'center', background: '#ffffff', minWidth: '160px' }}>
                             <div style={{ display: 'inline-flex', gap: '6px' }}>
                               {s.pendingAmount > 0 && (
                                 <button
@@ -3935,9 +3939,12 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
             flexWrap: 'wrap',
             gap: '14px',
             alignItems: 'center',
-            justifyContent: 'space-between'
+            justifyContent: 'space-between',
+            boxSizing: 'border-box',
+            maxWidth: '100%',
+            overflow: 'hidden'
           }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', flex: 1 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', flex: 1, minWidth: 0, maxWidth: '100%' }}>
               <div style={{ minWidth: '180px', flex: 1 }}>
                 <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Search Report</label>
                 <input
@@ -4020,11 +4027,11 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
               )}
             </div>
 
-            <div className="finance-report-action-buttons" style={{ display: 'flex', gap: '10px' }}>
+            <div className="finance-report-action-buttons" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
               <button
                 className="btn btn-outline finance-mobile-full-btn"
                 onClick={() => exportToExcel(generatedReport.exportRows, generatedReport.title.replace(/\s+/g, '_'))}
-                style={{ borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                style={{ borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px 18px', boxSizing: 'border-box' }}
                 title="Export current filtered report to Excel (.xlsx)"
               >
                 <span>📊</span> Download Excel
@@ -4033,7 +4040,7 @@ export default function SchoolFinanceModule({ user, activeTab, setActiveTab }) {
               <button
                 className="btn btn-primary finance-mobile-full-btn"
                 onClick={() => window.print()}
-                style={{ borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                style={{ borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px 18px', boxSizing: 'border-box' }}
                 title="Print or Save PDF report"
               >
                 <span>🖨️</span> Print / Save PDF
