@@ -128,7 +128,27 @@ const normalizeId = (idOrUser) => {
 const { memUsers } = require('./userController');
 
 const activeUserPresence = new Map();
+const lastSeenTimestamps = new Map();
 const typingPresence = new Map();
+
+const recordLastSeen = (userId, rawUserId, userName, ts = Date.now()) => {
+  if (userId) lastSeenTimestamps.set(normalizeId(userId), ts);
+  if (rawUserId) lastSeenTimestamps.set(String(rawUserId), ts);
+  if (userName) lastSeenTimestamps.set(userName.trim().toLowerCase(), ts);
+};
+
+const getLastSeen = (userId, userName) => {
+  if (!userId && !userName) return null;
+  const norm = normalizeId(userId);
+  const raw = String(userId || '');
+  const uName = userName ? userName.trim().toLowerCase() : '';
+  return (
+    lastSeenTimestamps.get(norm) ||
+    lastSeenTimestamps.get(raw) ||
+    (uName && lastSeenTimestamps.get(uName)) ||
+    null
+  );
+};
 
 const isUserTypingTo = (senderId, receiverId) => {
   if (!senderId || !receiverId) return false;
@@ -186,6 +206,7 @@ const heartbeat = async (req, res) => {
     if (currentUserId) activeUserPresence.set(currentUserId, now);
     if (rawUserId) activeUserPresence.set(String(rawUserId), now);
     if (uName) activeUserPresence.set(uName, now);
+    recordLastSeen(currentUserId, rawUserId, req.user?.name, now);
 
     if (currentUserId) {
       memMessages.forEach((m) => {
@@ -216,10 +237,11 @@ const offline = async (req, res) => {
     const rawUserId = req.user ? (req.user.userId || req.user.id) : null;
     const currentUserId = normalizeId(req.user) || normalizeId(rawUserId);
     const uName = req.user && req.user.name ? req.user.name.trim().toLowerCase() : '';
+    recordLastSeen(currentUserId, rawUserId, req.user?.name, Date.now());
     if (currentUserId) activeUserPresence.delete(currentUserId);
     if (rawUserId) activeUserPresence.delete(String(rawUserId));
     if (uName) activeUserPresence.delete(uName);
-    return res.json({ success: true, online: false });
+    return res.json({ success: true, online: false, lastSeen: Date.now() });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -230,7 +252,9 @@ const getContacts = async (req, res) => {
     const rawUserId = req.user ? (req.user.userId || req.user.id) : null;
     const currentUserId = normalizeId(req.user) || normalizeId(rawUserId);
     if (currentUserId) {
-      activeUserPresence.set(currentUserId, Date.now());
+      const now = Date.now();
+      activeUserPresence.set(currentUserId, now);
+      recordLastSeen(currentUserId, rawUserId, req.user?.name, now);
     }
 
     const userMap = new Map();
@@ -296,6 +320,7 @@ const getContacts = async (req, res) => {
           ...c,
           unreadCount: getUnreadCount(c.id),
           isTyping: isUserTypingTo(c.id, currentUserId),
+          lastSeen: getLastSeen(c.id, c.name),
           lastMessageText: lastMsg ? lastMsg.text : '',
           lastMessageTime: lastMsg ? lastMsg.timestamp : '',
         };
@@ -315,7 +340,9 @@ const getMessages = async (req, res) => {
     const contactId = normalizeId(rawContactId);
 
     if (currentUserId) {
-      activeUserPresence.set(currentUserId, Date.now());
+      const now = Date.now();
+      activeUserPresence.set(currentUserId, now);
+      recordLastSeen(currentUserId, rawUserId, req.user?.name, now);
     }
 
     if (contactId && currentUserId) {
@@ -364,6 +391,8 @@ const getMessages = async (req, res) => {
           success: true,
           data: msgs,
           isContactTyping: (contactId && currentUserId) ? isUserTypingTo(contactId, currentUserId) : false,
+          isContactOnline: (contactId && currentUserId) ? isUserOnline(contactId) : false,
+          contactLastSeen: (contactId && currentUserId) ? getLastSeen(contactId) : null,
         });
       }
     }
@@ -390,6 +419,8 @@ const getMessages = async (req, res) => {
       success: true,
       data: filtered,
       isContactTyping: (contactId && currentUserId) ? isUserTypingTo(contactId, currentUserId) : false,
+      isContactOnline: (contactId && currentUserId) ? isUserOnline(contactId) : false,
+      contactLastSeen: (contactId && currentUserId) ? getLastSeen(contactId) : null,
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

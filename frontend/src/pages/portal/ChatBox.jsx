@@ -118,8 +118,39 @@ export default function ChatBox() {
   const messageInputRef = useRef(null);
   const isUserAtBottomRef = useRef(true);
   const backendOnlineMapRef = useRef(new Map());
+  const backendLastSeenMapRef = useRef(new Map());
   const typingTimeoutRef = useRef(null);
   const lastTypingSentRef = useRef(0);
+
+  const getPersonLastSeen = (person) => {
+    if (!person) return null;
+    const pNormId = normalizeUserId(person.id || person.userId);
+    const pRawId = String(person.id || person.userId || '');
+    const pName = (person.name || '').trim().toLowerCase();
+    return (
+      person.lastSeen ||
+      backendLastSeenMapRef.current.get(pNormId) ||
+      backendLastSeenMapRef.current.get(pRawId) ||
+      (pName && backendLastSeenMapRef.current.get(pName)) ||
+      null
+    );
+  };
+
+  const formatLastSeen = (ts) => {
+    if (!ts) return 'Offline';
+    const diffSec = Math.max(0, Math.floor((Date.now() - Number(ts)) / 1000));
+    if (diffSec < 60) return 'Last seen just now';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `Last seen ${diffMin}m ago`;
+    const d = new Date(Number(ts));
+    const today = new Date();
+    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (d.toDateString() === today.toDateString()) {
+      return `Last seen today at ${timeStr}`;
+    }
+    const dateStr = d.toLocaleDateString([], { day: '2-digit', month: 'short' });
+    return `Last seen ${dateStr}, ${timeStr}`;
+  };
 
   const broadcastTyping = (receiverId, typingState) => {
     if (!receiverId) return;
@@ -392,16 +423,23 @@ export default function ChatBox() {
         console.warn('API getContacts failed:', e);
       }
 
-      // Store live backend online status map
+      // Store live backend online status & lastSeen maps
       const bMap = new Map();
+      const lsMap = new Map();
       fetched.forEach((c) => {
         const isOnline = c.status === 'online';
         const cId = normalizeUserId(c.id || c.userId);
         bMap.set(cId, isOnline);
         if (c.id) bMap.set(String(c.id), isOnline);
         if (c.name) bMap.set(c.name.trim().toLowerCase(), isOnline);
+        if (c.lastSeen) {
+          lsMap.set(cId, c.lastSeen);
+          if (c.id) lsMap.set(String(c.id), c.lastSeen);
+          if (c.name) lsMap.set(c.name.trim().toLowerCase(), c.lastSeen);
+        }
       });
       backendOnlineMapRef.current = bMap;
+      backendLastSeenMapRef.current = lsMap;
 
       // Local custom connected contacts
       let localCustom = [];
@@ -509,6 +547,15 @@ export default function ChatBox() {
         if (res && res.success && Array.isArray(res.data)) {
           remoteThread = res.data;
           remoteIsTyping = Boolean(res.isContactTyping);
+          const cNorm = normalizeUserId(contactId);
+          if (typeof res.isContactOnline === 'boolean') {
+            backendOnlineMapRef.current.set(cNorm, res.isContactOnline);
+            backendOnlineMapRef.current.set(String(contactId), res.isContactOnline);
+          }
+          if (res.contactLastSeen) {
+            backendLastSeenMapRef.current.set(cNorm, res.contactLastSeen);
+            backendLastSeenMapRef.current.set(String(contactId), res.contactLastSeen);
+          }
         }
       } catch (e) {}
       setIsTyping(remoteIsTyping || isLocalTypingFrom(contactId));
@@ -1028,7 +1075,7 @@ export default function ChatBox() {
                             display: 'inline-block',
                           }}
                         />
-                        {c.isTyping || isLocalTypingFrom(c.id) ? 'typing...' : isOnline ? 'Online' : 'Offline'}
+                        {c.isTyping || isLocalTypingFrom(c.id) ? 'typing...' : isOnline ? 'Online' : formatLastSeen(getPersonLastSeen(c))}
                       </span>
                     </div>
 
@@ -1130,7 +1177,7 @@ export default function ChatBox() {
                         ) : (
                           <span style={{ color: '#94a3b8', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#94a3b8', display: 'inline-block' }}></span>
-                            Offline
+                            {formatLastSeen(getPersonLastSeen(activeContact))}
                           </span>
                         )}
                       </div>
@@ -1546,7 +1593,7 @@ export default function ChatBox() {
                                   color: isOnline ? '#16a34a' : '#94a3b8',
                                 }}
                               >
-                                {c.isTyping || isLocalTypingFrom(c.id) ? 'typing...' : isOnline ? 'Online' : 'Offline'}
+                                {c.isTyping || isLocalTypingFrom(c.id) ? 'typing...' : isOnline ? 'Online' : formatLastSeen(getPersonLastSeen(c))}
                               </span>
                             </div>
                             <div style={{ fontSize: '0.74rem', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}>
